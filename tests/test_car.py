@@ -57,7 +57,7 @@ def test_factory_and_custom_registration():
 
 
 def test_sim_car_steps_the_simulator():
-    car = SimCar(FpvSim("oval", seed=0))
+    car = SimCar(FpvSim("mat", seed=0))
     car.open()
     f0 = car.frame
     car.send(50, 60)
@@ -82,6 +82,8 @@ def test_udp_packet_layout_and_checksum():
     assert len(p) == 16 and p[9] == 0x80 and p[10] == 0x80 and p[14] == 0x80 ^ 0x80 ^ 0x80
     assert build_packet(0, 0)[9] == 0x40 and build_packet(100, 0)[9] == 0xC0
     q = build_packet(75, 100, throttle_max=0x8A)
+    r = build_packet(50, 1, throttle_max=0x90, throttle_start=0x86)
+    assert r[10] == 0x86 and build_packet(50, 0, throttle_start=0x86)[10] == 0x80        # slowest real speed / full stop
     assert q[10] == 0x8A and q[14] == q[9] ^ q[10] ^ q[11]
 
 

@@ -1,0 +1,45 @@
+# Setting up the real car
+
+Everything runs on the laptop. The car only needs its own WiFi: video comes in, drive commands go out.
+
+```
+car camera --RTSP video over WiFi--> laptop: find line -> Wheel, Speed --UDP over WiFi--> car
+                                       phone: opens the laptop's web page (Start / STOP, live picture)
+```
+
+**The separate ESP32 board is not needed.** The car already has a WiFi receiver. Putting the ESP32 in between would only add
+delay, and it is too weak for the vision. (Optional extra: a physical START / STOP button over USB.)
+
+## Measure once, in this order
+
+The simulator and the controller use *estimates* for the numbers marked with a star, because nobody has measured this car yet.
+Wrong values cost speed, and very wrong values make the car leave the lane. This takes about 15 minutes.
+
+| Step | Command | Put into `configs/config.yaml` |
+|---|---|---|
+| 1. Laptop on the car's WiFi, open `rtsp://172.16.11.1/live/ch00_1` in VLC | - | - |
+| 2. Wheels in the air: do they turn left at Wheel 0, right at 100? | `python -m scripts.car_check steer` | - |
+| 3. On the floor: at which printed byte does the car start to move? | `python -m scripts.car_check speed --max-speed 100` | `car.throttle_start` |
+| 4. Too slow at 100? Raise in small steps (`0x8E`, `0x92`, ...) and repeat step 3 | `--throttle-max 0x8E` | `car.throttle_max` |
+| 5. Real speed * | `python -m scripts.car_check distance` | `control.full_speed`, `sim.max_speed_mps` |
+| 6. Real steering * | `python -m scripts.car_check circle` | `control.full_steer_deg`, `sim.max_steer_deg` |
+| 7. Real delay * | `python -m scripts.latency drive` | `control.delay_s`, `sim.cmd_delay_frames` |
+| 8. Camera angle (only if the camera moved) | `python -m race.calibrate --video clip.mp4` | `vision.horizon` |
+
+Steps 5-7 print the lines to copy. Changing the throttle bytes changes the speed, so do steps 3-4 before 5.
+Then tune again for the measured car: `python -m race.tune`, and check with `python -m race.benchmark --config configs/tuned.yaml`.
+
+## First runs
+
+1. `python -m scripts.drive_real --seconds 10 --dry-run` - live video, but the commands are only printed.
+2. Set `control.speed_max` to about 30 and drive 20 s with a hand near the car: `python -m scripts.drive_real --seconds 20`.
+3. Look at `runs/real_<time>/overlay.mp4`. The yellow line must lie on the dashes. Raise `speed_max` step by step.
+
+| What you see | Change |
+|---|---|
+| Car swings left and right | larger `control.look`, or `delay_s` is too small |
+| Car cuts corners | smaller `control.look` |
+| Car runs wide in turns | lower `speed_min`; check `full_steer_deg` |
+| Car stops in the middle of the track | the line was lost for 1 s: look at the overlay video at that moment |
+| `ms/frame` above 40 | close other programs; the laptop must be on mains power |
+| "video lost - stopped" | WiFi: move the laptop closer to the track |

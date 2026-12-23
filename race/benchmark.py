@@ -1,7 +1,7 @@
 """Benchmarks for the whole driver, in simulation and on real video.
 
 python -m race.benchmark                                  # all tracks x default scenarios, 60 s each
-python -m race.benchmark --tracks oval --scenarios ideal,latency --seconds 30
+python -m race.benchmark --tracks mat --scenarios ideal,latency --seconds 30
 python -m race.benchmark --video recordings/samples/fpv.mp4   # real footage: lane-found rate, speed, jitter, FPS
 
 Results are printed and saved to runs/bench_<time>/results.csv + results.json.
@@ -9,37 +9,39 @@ Results are printed and saved to runs/bench_<time>/results.csv + results.json.
 import argparse
 import csv
 import json
+import os
 import time
 from multiprocessing import Pool
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from sim import TRACKS, FpvSim, SimConfig
 from sim.config import load_sim_config
 
-from .config import load_control, load_vision
-from .control import Controller
 from .drive_sim import drive
-from .vision import LaneDetector
+from .driver import Driver
 
 # name -> overrides of the simulator config. "ideal" is the plain simulator; the others are the edge cases of TESTING.md.
 SCENARIOS = {
     "ideal": {},
-    "latency": {"cmd_delay_frames": 3, "noise_sigma": 10},
+    "latency": {"cmd_delay_frames": 5, "noise_sigma": 10},     # 80 ms more delay than the controller expects
     "dim": {"brightness": 0.5},
     "shadow": {"shadow_strength": 0.3},
-    "hard_shadow": {"shadow_strength": 0.5},     # known weak spot: shadowed floor looks as dark as the road
-    "glare": {"glare_strength": 0.7},
-    "no_markings": {"markings": False},
+    "hard_shadow": {"shadow_strength": 0.5},                   # known weak spot: very dark shadows with sharp edges
+    "glare": {"glare_strength": 0.6},
+    "crooked_wheels": {"steer_bias_deg": 4.0},
+    "fast_car": {"max_speed_mps": 1.1},                        # the car is 38 % faster than we think
+    "weak_steering": {"max_steer_deg": 22.0},                  # the car turns less than we think
 }
 COLUMNS = ["track", "scenario", "laps", "laps_per_min", "best_lap_s", "mean_lap_s", "departures",
            "lat_err_mean_cm", "lat_err_p95_cm", "lane_lost_pct", "proc_ms_mean", "proc_ms_p95", "proc_fps"]
 
 
 def fast_sim_config(base: SimConfig, **over):
-    """Benchmarks render at half resolution (the vision shrinks frames to 320 px anyway), which is ~4x faster."""
-    cfg = SimConfig(**{**base.__dict__, "width": 320, "height": 180, "px_per_m": 100})
+    """Benchmarks render at half resolution (the vision shrinks frames to 424 px anyway), which is faster."""
+    cfg = SimConfig(**{**base.__dict__, "width": 424, "height": 238})
     for k, v in over.items():
         setattr(cfg, k, v)
     return cfg
@@ -52,8 +54,7 @@ def sim_benchmark(args):
     for k, v in SCENARIOS[scenario].items():
         setattr(cfg, k, v)
     stats = {}
-    info = drive(FpvSim(track, cfg, seed=seed), LaneDetector(load_vision(config_path)),
-                 Controller(load_control(config_path), cfg.fps), seconds, stats=stats)
+    info = drive(FpvSim(track, cfg, seed=seed), Driver(config_path, cfg.fps), seconds, stats=stats)
     return metrics_row(track, scenario, info, stats, seconds)
 
 
@@ -76,12 +77,11 @@ def video_benchmark(path, config_path):
     """Real footage has no ground truth, so we measure what we can: does the lane stay found, is steering calm, is it fast enough."""
     from .sources import VideoSource
     src = VideoSource(path)
-    det, ctl = LaneDetector(load_vision(config_path)), Controller(load_control(config_path), src.fps)
+    driver = Driver(config_path, src.fps, replay=True)
     ms, found, wheels, speeds = [], 0, [], []
     for frame in src:
         t0 = time.perf_counter()
-        lane = det.detect(frame)
-        w, s = ctl.update(lane)
+        lane, w, s = driver.step(frame)
         ms.append((time.perf_counter() - t0) * 1000)
         found += lane.found
         wheels.append(w)
@@ -111,6 +111,7 @@ def main():
     ap.add_argument("--full-res", action="store_true", help="render at the config resolution (slower)")
     ap.add_argument("--video", help="benchmark on a real FPV video instead of the simulator")
     ap.add_argument("--out", default="runs")
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 4), help="parallel runs")
     a = ap.parse_args()
 
     out = Path(a.out) / time.strftime("bench_%Y%m%d_%H%M%S")
@@ -121,8 +122,8 @@ def main():
         (out / "results.json").write_text(json.dumps(res, indent=2))
         return
     jobs = [(t, s, a.seconds, a.config, a.seed, a.full_res) for s in a.scenarios.split(",") for t in a.tracks.split(",")]
-    with Pool() as pool:
-        rows = pool.map(sim_benchmark, jobs)
+    with Pool(a.workers, cv2.setNumThreads, (1,)) as pool:        # one CPU core per run
+        rows = pool.map(sim_benchmark, jobs, chunksize=1)
     print_table(rows, COLUMNS)
     with open(out / "results.csv", "w", newline="") as f:
         w = csv.DictWriter(f, COLUMNS)

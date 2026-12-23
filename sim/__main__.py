@@ -1,5 +1,5 @@
-"""python -m sim --track oval            # watch the oracle demo drive and save a video + snapshot
-python -m sim --track oval --manual    # drive it yourself to get a feel (W/S speed, A/D steer, Q quit)
+"""python -m sim --track mat             # watch the oracle demo drive and save a video + snapshot
+python -m sim --track mat --manual     # drive it yourself to get a feel (W/S speed, A/D steer, Q quit)
 """
 import argparse
 import time
@@ -10,28 +10,28 @@ import numpy as np
 
 from .config import load_sim_config
 from .env import FpvSim
-from .track import TRACKS
+from .track import STEP, TRACKS
 
 
 def oracle(sim: FpvSim):
     """Cheating driver that reads ground truth (pure pursuit). Only used to prove the simulator works.
-    The real driver (Sprint 2/3) uses nothing but camera frames."""
+    The real driver uses nothing but camera frames."""
     c, n = sim.track.center, len(sim.track.center)
-    look = 0.45
-    tgt = c[(sim.idx + int(look / 0.01)) % n]
+    look = 0.11
+    tgt = c[(sim.idx + int(look / STEP)) % n]
     dx, dy = tgt[0] - sim.x, tgt[1] - sim.y
     alpha = np.arctan2(dy, dx) - sim.yaw
     alpha = (alpha + np.pi) % (2 * np.pi) - np.pi
     delta = np.arctan2(2 * sim.cfg.wheelbase_m * np.sin(alpha), look)  # + = left
     wheel = 50 - np.degrees(delta) / sim.cfg.max_steer_deg * 50
-    ahead = np.abs(sim.track.curvature[(sim.idx + np.arange(0, 80, 8)) % n]).max()
-    speed = float(np.clip(80 - 25 * ahead, 35, 80))
+    ahead = np.abs(sim.track.curvature[(sim.idx + np.arange(0, int(0.3 / STEP), 5)) % n]).max()
+    speed = float(np.clip(45 - 2.5 * ahead, 20, 45))
     return wheel, speed
 
 
 def main():
     ap = argparse.ArgumentParser(prog="python -m sim")
-    ap.add_argument("--track", default="oval", choices=list(TRACKS))
+    ap.add_argument("--track", default="mat", choices=list(TRACKS))
     ap.add_argument("--config", default="configs/config.yaml")
     ap.add_argument("--seconds", type=float, default=60)
     ap.add_argument("--out", default="runs/sim_demo")

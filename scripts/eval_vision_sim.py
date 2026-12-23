@@ -1,24 +1,38 @@
-"""Accuracy check of the vision on simulator video: detected center line vs. the true one (pixels, 640 px wide image).
-Run from the repo root:  PYTHONPATH=. python3 scripts/eval_vision_sim.py"""
-import numpy as np, time
-from sim import FpvSim
-from sim.__main__ import oracle
+"""Accuracy of the detected center line in simulator video, compared with the true one: python -m scripts.eval_vision_sim
+
+The perfect "oracle" drives, so the camera sees the whole track; the detector only gets the pictures.
+"""
+import time
+
+import numpy as np
+
 from race.vision import LaneDetector
-from race.control import SimpleController
-for track in ("oval","hairpin","chicane"):
-    sim=FpvSim(track); sim.reset(); det=LaneDetector(); ctl=SimpleController()
-    errs=[];lost=0;ms=[];ow=[];vw=[]
-    for i in range(900):
-        w,s=oracle(sim); fr,info=sim.step(w,s)
-        t=time.perf_counter(); lane=det.detect(fr); vwh,_=ctl.update(lane); ms.append(time.perf_counter()-t)
-        ow.append(w);vw.append(vwh)
-        if not lane.found: lost+=1; continue
-        gt=sim.center_in_image()
-        gt=gt[np.argsort(gt[:,1])]
-        if len(gt)<5: continue
-        c=lane.center
-        for x,y in c[::4]:
-            if gt[0,1]<=y<=gt[-1,1] and y>0.5*fr.shape[0]:
-                errs.append(abs(x-np.interp(y,gt[:,1],gt[:,0])))
-    e=np.array(errs)
-    print(track,"lost",lost,"center err px median",round(np.median(e),1),"p75",round(np.percentile(e,75),1),"corr wheel",round(np.corrcoef(ow,vw)[0,1],2),"ms",round(np.mean(ms)*1e3,1))
+from sim import TRACKS, FpvSim, SimConfig
+from sim.__main__ import oracle
+
+
+def center_errors(lane, truth):
+    """Distance (px) of every detected point to the true line. Points beyond the end of the known truth are skipped."""
+    if not lane.found or len(truth) < 5:
+        return []
+    c = lane.center[lane.center[:, 1] > truth[:, 1].min()]
+    return [float(np.linalg.norm(truth - p, axis=1).min()) for p in c]
+
+
+def evaluate(track, frames=500, **sim_options):
+    sim, det = FpvSim(track, SimConfig(width=640, height=360, **sim_options)), LaneDetector()
+    errs, lost, ms, frame = [], 0, [], sim.reset()
+    for _ in range(frames):
+        t = time.perf_counter()
+        lane = det.detect(frame)
+        ms.append(1000 * (time.perf_counter() - t))
+        lost += not lane.found
+        errs += center_errors(lane, sim.center_in_image())
+        frame, _ = sim.step(*oracle(sim))
+    return {"track": track, "lost_pct": round(100 * lost / frames, 1), "err_px_median": round(float(np.median(errs)), 1),
+            "err_px_p90": round(float(np.percentile(errs, 90)), 1), "ms": round(float(np.mean(ms)), 1)}
+
+
+if __name__ == "__main__":
+    for name in TRACKS:
+        print(evaluate(name))

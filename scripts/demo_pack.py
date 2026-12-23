@@ -1,19 +1,17 @@
 """Demo pack: 1-minute autonomous runs, each with the artifact trio (original.mp4, overlay.mp4, log.csv) + metrics.json.
 
     python -m scripts.demo_pack                       # simulator: every track, 60 s  -> runs/demo_<time>/<track>/
-    python -m scripts.demo_pack --tracks oval --seconds 20
-Real-car runs use `python -m scripts.drive_real` and land in the same layout; add their metrics by hand in docs/06-results.md.
+    python -m scripts.demo_pack --tracks mat --seconds 20
+Real-car runs use `python -m scripts.drive_real` and land in the same layout; add their metrics by hand in docs/06-demo-results.md.
 """
 import argparse
 import json
 import time
 from pathlib import Path
 
-from race.config import load_control, load_vision
-from race.control import Controller
 from race.drive_sim import drive, summary
+from race.driver import Driver
 from race.logger import RunLogger
-from race.vision import LaneDetector
 from sim import FpvSim, TRACKS
 from sim.config import load_sim_config
 
@@ -31,10 +29,9 @@ def main():
     rows = []
     for track in a.tracks:
         sim = FpvSim(track, cfg, seed=a.seed)
-        det, ctl = LaneDetector(load_vision(a.config)), Controller(load_control(a.config), cfg.fps)
         stats = {}
         with RunLogger(root, cfg.fps, (cfg.width, cfg.height), name=track) as log:
-            info = drive(sim, det, ctl, a.seconds, log, stats=stats)
+            info = drive(sim, Driver(a.config, cfg.fps), a.seconds, log, stats=stats)
             res = {"track": track, **summary(info, a.seconds), "mean_ms": round(float(stats["ms"].mean()), 2),
                    "mean_lateral_cm": round(float(stats["lateral"].mean()) * 100, 1)}
             (log.dir / "metrics.json").write_text(json.dumps(res, indent=2))

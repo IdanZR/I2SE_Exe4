@@ -1,41 +1,53 @@
-# Sprint 2 - Vision and real-time overlay (Gate A)
+# Finding the center line (vision) and the overlay
 
-## What it does
-`python -m race.run --video <file | camera index | stream URL>` reads FPV frames and, for every frame:
+`race/vision.py` gets one picture and returns the center line. It works on both class tracks without changing any setting:
+dark mat with white dashes, and white board with black dashes.
 
-1. **Finds the road**: pixels that are dark, or white lane markings (bridged across the dashes). The "dark" level is found per frame (Otsu split between road and floor), so moderate lighting changes do not need re-tuning. Red/white curbs and the light floor are *not* road, so they act as the lane boundary.
-2. **Measures the lane row by row**, from the bottom of the image up: start at the middle, take the road run that contains the previous row's center, record left edge, right edge.
-3. **Rebuilds cut-off edges**: in tight curves one edge leaves the image. The lane width (in pixels) grows linearly below the horizon, so the hidden edge is rebuilt from the width learned on clean rows.
-4. **Fits a smooth center line** (quadratic) through the row midpoints and draws it in **yellow**.
-5. **Computes Wheel and Speed** (`race/control.py`, deliberately simple here; Sprint 3 turns it into the full control loop): aim at a point partway up the center line, steer in proportion to its sideways offset (>50 % = right), slow down when steering hard. If the lane is lost the speed decays to 0 (safety).
-6. **Draws the HUD** (`Wheel: 55%`, `Speed: 60%`, steering dot) and **logs** the frame.
+![mat](img/overlay_mat.png) ![white](img/overlay_white.png)
 
-Each run folder `runs/<timestamp>/` contains `original.mp4`, `overlay.mp4` and `log.csv` with the exact header `time,frame,wheel,speed`; one CSV row per video frame at the video's own frame rate (`time = frame / fps`).
+(Simulator pictures. The class videos show people, so no frames from them are stored here.)
 
-![overlay](img/overlay_hairpin.png)
-(Simulator footage, hairpin track. Left-hand turns show Wheel < 50. The straight drop to the bottom edge is a guess for rows the camera cannot see.)
+## Steps
+1. **Dark or light road?** Decided from the road's brightness and from which color is the thin one (paint is thin). Remembered over time.
+2. **Paint pixels.** A pixel is paint if it differs from the road *around it*. That is why a shadow does not hide the line.
+3. **Dashes.** With the camera model every blob gets a real place and size on the floor. Only blobs as big as a dash are kept.
+   Blobs next to something colorful are pieces of the red-white curb and are thrown away.
+4. **Chain.** Starting near the car, each dash is connected to the next: right distance, no sharp turn, no zigzag. The connection may
+   not cross an edge line, curb or grass. That keeps the car from following the line of the neighbouring lane.
+5. **Road edge as backup.** In a sharp turn the dashes leave the picture. The outer edge is still visible, so the line is drawn half a
+   road width inside it. The road width is learned while driving.
+6. **Overlay.** Yellow line, `Wheel: 55%`, `Speed: 40%`.
 
-## Run it
+## Run on a video
 ```bash
-pip install -r requirements.txt
-python -m race.run --video recordings/samples/fpv.mp4            # your real FPV clip
-python -m race.run --video 0 --show                              # live camera / phone stream, with a window
-python -m sim --track hairpin && python -m race.run --video runs/sim_demo/hairpin.mp4    # without real footage
+python -m race.run --video clip.mp4        # -> runs/<time>/original.mp4, overlay.mp4, log.csv
+python -m race.benchmark --video clip.mp4  # numbers
 ```
-Tuning knobs (all in `configs/config.yaml`): `vision.horizon`, `vision.roi_top`, `vision.white_sat_max`, the `control:` gains and speeds.
 
-## Results (simulator footage; see "Not yet done" for real video)
-`PYTHONPATH=. python3 scripts/eval_vision_sim.py` compares the detected center line with the true one projected into the image (640 px wide):
+## Results
+**Class videos** (six clips, 713-1501 frames each). "Line found" only means that a line was reported; there is no true line to compare with,
+so we looked at 16 sample frames from every clip. In most of them the yellow line lies on the dashes. In some it starts only at the second or third
+dash, and in a few it is wrong (for example on the line of another part of the track).
 
-| Track | Lane lost (of 900 frames) | Median center error | Wheel correlation vs. ground-truth driver | Processing |
-|-------|:--:|:--:|:--:|:--:|
-| oval | 0 | 4.2 px | 0.90 | 1.6 ms/frame (~600 FPS) |
-| hairpin | 0 | 4.3 px | 0.93 | 1.5 ms/frame |
-| chicane | 6 | 8.9 px | 0.85 | 1.5 ms/frame |
+| Clips | Line found |
+|---|---|
+| white board, 3 clips | 96-100 % of the frames |
+| dark mat, 3 clips | 94-96 % |
 
-Speed target (>= 25 FPS, <= 40 ms) is met by a wide margin. The 75th percentile error is 19-46 px: dominated by sharp-curve frames where the lane is cut off by the image edge.
+**Simulator** (true line known, single pictures without memory, 640 px wide):
 
-## Not yet done / known limits
-- **No real FPV footage was available**, so Gate A is demonstrated on simulator video only. Drop clips into `recordings/samples/`, run the command above, and tune `horizon`, `roi_top`, `white_sat_max` (in config) if the real floor, road or lighting differ. This is the first thing to do when the clips arrive.
-- Vision assumes a dark road with a lighter floor or curbs beside it. Shadows, glare and missing markings are handled only partially (the per-frame threshold and the memory of lane width); they are covered by tests and benchmarks in Sprint 4.
-- Wheel/Speed here are a first, simple estimate; closed-loop tuning (PID, speed planning) is Sprint 3.
+| Track | Median error | 90 % of points below | No line in the picture |
+|---|---|---|---|
+| mat, mat_mirror | 1 px | 3.1 px | 26 % |
+| white, white_mirror | 1 px | 2.9 px | 12 % |
+| oval | 0.6 px | 1.5 px | 0.2 % |
+
+The missing pictures are sharp corners where no dash is in view. While driving, memory and the road edge fill most of them (about 5 % left on the mat).
+
+**Speed:** 12 ms per 1080p frame on an idle laptop. The same laptop needed 20-35 ms at other moments (busy, hot or saving power).
+The limit is 40 ms, so close other programs and use mains power.
+
+## Known limits
+- Very dark shadows with sharp edges (`hard_shadow`) can still confuse it.
+- It follows dashes. On a track without a dashed center line it reports "LANE LOST" and the car stops.
+- On the real clips the far end of the line sometimes bends to a wrong dash. The near part, which steers the car, is steadier.

@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -9,19 +10,19 @@ from sim import FpvSim
 
 
 def _sim_driver(tmp_path, safety=None, car=None):
-    car = car or SimCar(FpvSim("oval", seed=0))
+    car = car or SimCar(FpvSim("mat", seed=0))
     car.open()
     return LiveDriver(lambda: (car.frame, 0.0), car, fps=60, out_root=str(tmp_path), safety=safety), car
 
 
 def test_run_stops_itself_and_leaves_car_stopped(tmp_path):
-    d, car = _sim_driver(tmp_path, SafetyConfig(max_run_s=0.5))
+    d, car = _sim_driver(tmp_path, SafetyConfig(max_run_s=2))
     d.start()
-    d.join(10)
+    d.join(20)
     st, jpg = d.snapshot()
     assert st["status"] == "finished" and st["frames"] > 5 and jpg
     assert (car.last.wheel, car.last.speed) == (50.0, 0.0)
-    assert (d.state["dir"] and (tmp_path / d.state["dir"].split("/")[-1] / "log.csv").exists())
+    assert (d.state["dir"] and (tmp_path / Path(d.state["dir"]).name / "log.csv").exists())
 
 
 def test_stop_button(tmp_path):
@@ -60,3 +61,26 @@ def test_error_in_the_loop_stops_the_car(tmp_path):
     d.join(10)
     assert d.state["status"] == "error" and "camera exploded" in d.state["error"]
     assert car.last.speed == 0.0
+
+
+def test_a_frame_is_processed_once_and_the_heartbeat_goes_on(tmp_path):
+    car, frame = RecordingCar(), np.zeros((360, 640, 3), np.uint8)
+    d = LiveDriver(lambda: (frame, 0.0), car, fps=25, out_root=str(tmp_path), safety=SafetyConfig(max_run_s=0.6), paced=False)
+    d.start()
+    d.join(10)
+    assert d.state["frames"] == 1 and len(car.sent) > 5
+
+
+def test_slow_saving_does_not_slow_down_driving(tmp_path, monkeypatch):
+    """Commands must keep going out even if the disk needs 0.2 s per frame."""
+    from race.logger import RunLogger
+    write = RunLogger.write
+    monkeypatch.setattr(RunLogger, "write", lambda *a: (time.sleep(0.2), write(*a)))
+    car = RecordingCar()
+    d = LiveDriver(lambda: (np.zeros((120, 160, 3), np.uint8), 0.0), car, fps=25, size=(160, 120), out_root=str(tmp_path),
+                   safety=SafetyConfig(max_run_s=1.0))
+    d.start()
+    time.sleep(1.0)
+    assert len(car.sent) > 12
+    d.join(20)
+    assert d.state["status"] == "finished"

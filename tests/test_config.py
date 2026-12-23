@@ -12,6 +12,8 @@ def test_shipped_config_matches_code_defaults():
     assert rc.load_vision(PATH) == rc.VisionConfig()
     assert rc.load_control(PATH) == rc.ControlConfig()
     assert rc.load_run(PATH) == rc.RunConfig()
+    assert rc.load_car(PATH) == rc.CarConfig()
+    assert rc.load_safety(PATH) == rc.SafetyConfig()
     assert sc.load_sim_config(PATH) == sc.SimConfig()
 
 

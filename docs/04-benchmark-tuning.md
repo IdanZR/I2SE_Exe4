@@ -1,43 +1,64 @@
-# Sprint 4 - Benchmarks, tuning and calibration
+# Benchmark, tuning and calibration
 
 ## Commands
 ```bash
-python -m race.benchmark                          # tracks x scenarios, 60 s each -> runs/bench_<time>/results.csv|json
-python -m race.benchmark --video clip.mp4         # real footage: lane found %, steering jitter, speed, FPS
-python -m race.tune --trials 30 --seconds 20      # automatic control tuning in simulation -> configs/tuned.yaml
-python -m race.calibrate --video clip.mp4 --out configs/calibrated.yaml   # learn lane width and dark level from a real clip
+python -m race.benchmark                          # 5 tracks x 9 scenarios, 60 s each -> runs/bench_<time>/results.csv
+python -m race.benchmark --video clip.mp4         # real video: line found %, steering jitter, speed, ms per frame
+python -m race.tune --trials 40                   # automatic tuning in the simulator -> configs/tuned.yaml
+python -m race.calibrate --video clip.mp4 --out configs/calibrated.yaml   # camera angle from a real clip
 ```
-All numbers live in `configs/config.yaml`; every tool takes `--config <file>`. A typo in a key is an error, not silently ignored.
+All numbers live in `configs/config.yaml`. Every tool takes `--config <file>`. A typo in a setting name gives an error.
 
-## Metrics
-Laps, laps per minute, best / mean lap time, **lane departures**, mean and 95th-percentile lateral error from the lane center (cm, ground truth from the simulator), % of frames with the lane lost, processing ms (vision + control) and FPS.
+## Scenarios
+| Name | What is different |
+|---|---|
+| `ideal` | nothing |
+| `latency` | 80 ms more delay, more camera noise |
+| `dim` | half the light |
+| `shadow` / `hard_shadow` | soft / very dark shadow bands on the floor |
+| `glare` | a bright reflection on the road |
+| `crooked_wheels` | wheels are 4 degrees off at Wheel 50 % |
+| `fast_car` | the car is 38 % faster than the driver thinks |
+| `weak_steering` | the car turns less than the driver thinks (22 instead of 27 degrees) |
 
-## Benchmark scenarios (simulator)
-`ideal`, `latency` (100 ms command delay + heavy camera noise), `dim` (half brightness), `shadow` (soft bands), `hard_shadow` (strong bands), `glare` (bright spot on the road), `no_markings` (no white dashes). Each runs on `oval`, `hairpin`, `chicane`.
+The last three are there because nobody has measured the real car yet.
 
-## Results with the default config (60 s, seed 0)
-Full table: [data/benchmark_default.csv](data/benchmark_default.csv). Summary of the 21 runs:
-- **0 lane departures in all 21 runs.**
-- Laps in 60 s: 5 on `oval`, 4 on `hairpin` / `chicane` in the ideal case; 3-4 in the harder scenarios (best-lap 11.1 s oval, 14.1 s hairpin, 14.4 s chicane).
-- Mean lateral error 1.4-2.7 cm (lane is 45 cm wide); worst p95 6.7 cm (chicane with latency).
-- Processing about 2 ms per frame (about 500 FPS); requirement is 25 FPS.
+## Results (60 s per run)
+Two full sets of 45 runs. Seed 0 was used while fixing problems; **seed 3 was run once, afterwards**, so it is the fairer number.
 
-## How the benchmark improved the driver (found by running it)
-| Finding | Fix |
-|---------|-----|
-| Glare spot on the road: all 3 tracks failed | Non-road patches completely enclosed by road are filled |
-| Dim light: lane markings (grey instead of white) cut the road in pieces | Marking = any thin colorless stripe with road on both sides (no fixed brightness) |
-| Chicane with latency and noise: marginal | Tuner picked gains and speeds that survive it |
+| | Seed 0 | Seed 3 |
+|---|---|---|
+| Runs without `hard_shadow` that never left the lane | 40 of 40 | **39 of 40** |
+| Runs with `hard_shadow` that never left the lane | 1 of 5 | 1 of 5 |
 
-## Tuning mechanism
-`race.tune` is a random search over 10 control parameters (gains, look-ahead, speeds, slow-down factors). Trial 0 is the current config, so it can only improve. Score = distance driven in the simulator on all tracks, under ideal + latency + soft-shadow scenarios and two noise seeds, minus 50 m per lane departure. 30 trials x 20 s took about 15 minutes. Result (all trials: [data/tuning_trials.csv](data/tuning_trials.csv)): distance 343 m -> 346 m on the tuning set, but on an **unseen seed** and all scenarios the tuned parameters made 84 laps in total with 0 departures against 78 laps and 2 departures for the earlier hand-tuned set. They are now the default in `config.yaml`.
+- The one failure in seed 3 is `mat_mirror` with `glare`: it left the lane in the first lap.
+- All other runs without `hard_shadow` finished at least two laps; the slowest best lap is 25.4 s (limit: 60 s).
+- In those runs the mean distance from the center line is 0.5-1.6 cm.
 
-Caveat: this tunes to the simulator. On the real car re-run the tuner with the simulator set to the measured latency (`sim.cmd_delay_frames`) and servo/motor lag, then confirm on the car with a lowered `speed_max`.
+Full tables: [benchmark_default.csv](data/benchmark_default.csv) (seed 0), [benchmark_seed3.csv](data/benchmark_seed3.csv).
+The times per frame in these tables are high because 11 runs shared one laptop.
 
-## Calibration for real video
-`race.calibrate` runs the detector on a clip and learns the lane-width slope and dark-road level; on simulator video it recovers the true slope (9.1 vs. guessed 9.0). Use it with a clip of the real track, then check `calibration_sample.png` (yellow line in the lane middle) and the lane-found rate (> 95 %).
+## Problems the benchmark found
+| Problem | Fix |
+|---|---|
+| Tiles of the checkered start line were taken for dashes | dashes stand alone, tiles come in groups: groups are ignored |
+| In very sharp corners the road-edge backup gave up, and the car stopped | a gap at the corner point is allowed |
+| The remembered line was nearly used up and the car steered to its last point | hold the wheel when too little line is left |
+| Wheel offset was "learned" inside a bend | learn only when the visible line is really straight |
+
+## Tuning ("training")
+`race.tune` tries random values for six driving settings and then varies the best ones.
+Score = meters driven - 50 per lane departure, on both class tracks, ideal and with extra delay.
+
+48 trials were run ([tuning_trials.csv](data/tuning_trials.csv)). The winner drove 34.1 m, but on the edge of what works. The settings in
+`config.yaml` are deliberately between the old ones and the winner: a little slower, and safer when the car differs from our estimate.
+The trials were run before the fixes above, so run the tuner again after measuring the real car.
+
+## Calibration
+`race.calibrate` looks for the horizon that makes the dashes evenly spaced. It keeps the current value unless another one is clearly better.
+It is needed only if the camera was moved.
 
 ## Known limits
-- **Strong shadows** are the weakest case: shadowed floor is about as dark as the lit road, so the lane can be mistaken. They pass in the benchmark (3-4 laps, no departures on two seeds) but with the older parameters one run left the lane. If the real room has hard shadows, keep speed low and light the track evenly.
-- Everything is measured on the simulator; no real FPV footage has been available yet, so the real-video part of the benchmark is untested on real footage.
-- The tuned parameters match the simulator's physics (no tire slip).
+- **Very dark shadows with sharp edges** are not solved. Light the track evenly.
+- Strong glare can still fail in some corners.
+- All driving results come from the simulator. It has no tire slip and a perfectly flat floor.

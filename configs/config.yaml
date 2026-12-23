@@ -1,49 +1,92 @@
-# All tunable numbers live here. Sprint 1 only has the simulator section.
-sim:
-  width: 640
-  height: 360
-  hfov_deg: 100.0        # camera field of view
-  cam_height_m: 0.05     # how low the camera sits
-  cam_pitch_deg: 12.0    # tilt down
-  max_speed_mps: 2.0     # speed 100 % = this
-  max_steer_deg: 30.0    # wheel 0 % / 100 % = full left / right
-  steer_tau_s: 0.10      # servo lag
-  speed_tau_s: 0.30      # motor lag
-  lane_width_m: 0.45
-  noise_sigma: 4.0
-  cmd_delay_frames: 0    # command latency; the real car will have some (set ~2-4 to stress-test)
-  fps: 30
+# All tunable numbers live here, with the same values as the defaults in the code.
+# Lengths called 'camera heights': 1 = the height of the car's camera above the floor (3.8 cm).
 
 vision:
-  proc_width: 320        # frames are shrunk to this width for speed
-  horizon: 0.34          # where the floor meets the horizon (fraction of image height)
-  lane_slope: 9.0        # starting guess of lane width (px) per image row below the horizon; 0 = learn only
-  roi_top: 0.40          # ignore the top part of the image (above the horizon)
-  auto_threshold: true   # adapt the "dark road" level per frame
-  dark_max: 100          # used when auto_threshold is false (and as the start value)
-  white_sat_max: 60      # lane markings are colorless (red curbs are not)
-  marking_max_px: 16     # thin white with road on both sides = marking; wider white = curb
+  # camera (measured on the class FPV videos); floor unit = camera height above the floor
+  proc_width: 424           # frames are shrunk to this width for speed
+  horizon: 0.49             # image row of the horizon (fraction of the height)
+  focal: 0.55               # focal length as a fraction of the image width (0.55 = 85 degrees)
+  max_z: 12.0               # look this far ahead (camera heights)
+  # paint
+  paint_level: 0.45         # how far a pixel must be from road color to paint color (0..1)
+  min_contrast: 40          # less gray-level contrast than this = no paint visible
+  # dashes of the center line (camera heights)
+  dash_min: 0.2
+  dash_max: 1.6
+  dash_width: 0.45
+  step: 1.3                 # usual distance between two dashes
+  step_min: 0.6
+  step_max: 2.3
+  crowded: 0.95             # two more blobs closer than this = start-line tiles or an arrow, not a dash
+  max_turn: 0.9             # radians between two dashes
+  max_zigzag: 0.8           # radians the turn may change from one dash to the next
+  start_z: 7.0              # the first dash must be closer than this
+  max_start: 1.6            # reject a first dash that is this unlikely
+  edge_below: 4.0           # use the road edge when the remembered line ends closer than this
+  cross_cost: 0.7           # extra when an edge line or curb lies between the car and the first dash
 
 control:
-  near: 0.15             # steering looks at two points on the center line: near ...
-  far: 0.597              # ... and far (0 = bottom of the visible lane, 1 = its far end)
-  far_weight: 0.903
-  kp: 1.668                # PID gains on the sideways error (image width = +-1)
-  ki: 0.087
-  kd: 0.104
-  steer_smooth: 0.107
-  steer_trim: 0.0      # wheel offset in % if the real steering is not centered at 50
-  speed_max: 77.387          # %
-  speed_min: 34.971
-  curve_slowdown: 1.39
-  vis_slowdown: 0.868
-  accel_per_s: 60
+  # the car, in camera heights (3.8 cm). Measure on the real car: docs/07-real-car.md
+  delay_s: 0.16             # from the camera image to the wheels turning: video + WiFi + servo (scripts/latency.py)
+  full_speed: 21.0          # camera heights per second at Speed 100 %
+  full_steer_deg: 27.0      # wheel angle at Wheel 100 %
+  wheelbase: 1.1
+  camera_ahead: 0.8         # camera ahead of the rear axle
+  # steering
+  look: 3.2                 # aim at the center line this far ahead. Shorter = tighter but nervous
+  steer_gain: 1.0           # raise it if the car always turns too little
+  steer_smooth: 0.2         # 0 = none, closer to 1 = slower
+  steer_trim: 0.0           # wheel offset in % if the car does not drive straight at 50
+  trim_rate: 0.8            # how fast that offset is learned on straights (0 = never)
+  trim_max: 20.0
+  # speed
+  speed_max: 55.0           # % on straights
+  speed_min: 22.0           # % in the sharpest curves
+  brake_look: 8.2           # look this far ahead for curves
+  brake_gain: 1.35          # how early and hard to slow down
+  accel_per_s: 100.0        # max speed increase per second (braking is immediate)
+  lost_stop_s: 1.0          # keep driving on the remembered line this long, then stop
 
-run:
-  fps: 30                # only used if the video does not report its frame rate
-  output_dir: runs
+car:
+  ip: 172.16.11.1
+  port: 23458
+  throttle_start: 0x80      # throttle byte of the slowest speed that really moves the car (find it: car_check speed)
+  throttle_max: 0x8A        # throttle byte for Speed 100 %. Raise it step by step
 
 safety:
-  video_timeout_s: 0.5   # no new camera frame for this long -> Speed 0 (lost-video watchdog)
-  max_run_s: 60          # a run stops by itself after this long (0 = no limit)
-  heartbeat_hz: 20       # stop command re-sent at this rate while the video is lost
+  video_timeout_s: 0.5      # no new camera frame for this long -> Speed 0 (lost-video watchdog)
+  max_run_s: 60.0           # a run ends by itself after this long; 0 = no limit
+  heartbeat_hz: 20.0        # the car is re-sent the stop command at least this often while video is lost
+
+run:
+  fps: 25.0                 # used only if the source does not report a frame rate
+  output_dir: runs
+
+sim:
+  # camera, measured on the class FPV videos (horizon, focal). The height sets the scale: a 19 cm road looks 5 heights wide
+  width: 640
+  height: 360
+  focal: 0.55               # fraction of the image width (0.55 = 85 degrees field of view)
+  horizon: 0.49             # image row of the horizon, fraction of the height
+  cam_height_m: 0.038
+  cam_forward_m: 0.03       # camera ahead of the rear axle
+  view_range_m: 3.0
+  noise_sigma: 4.0          # sensor noise (0 = off)
+  motion_blur: 0.6          # part of the frame time the shutter is open; the real videos blur a lot in turns
+  vignette: 0.25            # darker image corners
+  brightness: 1.0           # global light level (0.5 = dim room)
+  shadow_strength: 0.0      # 0..1: dark diagonal shadow bands lying on the floor
+  glare_strength: 0.0       # 0..1: bright light reflection blob on the floor
+  markings: true            # False = no center dashes
+  # car (kinematic bicycle with actuator lag). ESTIMATES for a 7 cm toy car: measure and update
+  wheelbase_m: 0.042
+  max_steer_deg: 27.0
+  max_speed_mps: 0.8        # speed 100 %
+  steer_tau_s: 0.06         # servo lag
+  speed_tau_s: 0.15         # motor lag
+  steer_bias_deg: 0.0       # wheels not straight at 50 %
+  car_width_m: 0.03         # the whole car has to stay between the edge lines
+  px_per_m: 700             # resolution of the floor picture
+  fps: 25                   # same as the real camera
+  cmd_delay_frames: 3       # video + WiFi delay: 3 frames = 120 ms. Measure with scripts/latency.py
+  substeps: 4               # physics steps per rendered frame

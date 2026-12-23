@@ -1,41 +1,40 @@
-# Sprint 3 - Autonomous control loop and simulation (Gate B)
+# Driving: from the center line to Wheel and Speed
 
-## The loop (no human input anywhere)
 ```
-simulator frame --> LaneDetector (race/vision.py) --> Controller (race/control.py) --> Wheel %, Speed % --> simulator
-                                         \--> overlay.mp4 / original.mp4 / log.csv  (RunLogger)
+camera frame -> LaneDetector -> center line on the floor -> Controller -> Wheel %, Speed % -> car or simulator
+                     ^                                          |
+                     '------ where the line should be now ------'
 ```
-The driver only ever sees the camera image. Ground truth (lap count, lane departures) is read from the simulator **after** the fact for scoring.
+The whole loop is `race/driver.py` (20 lines). The camera picture is its only input. No human input anywhere.
 
-**Steering** is a PID loop on the sideways offset of the yellow center line, measured at a near point (10 %) and a far point (90 % weight) of the visible lane; the far point gives anticipation, the near point position. Output is smoothed and clamped to 0-100 %; `ki` has anti-windup; `steer_trim` cancels a steering that is not centered at 50 % on the real car.
+## Steering
+**Aim at a point.** Take the point of the yellow line that is `look` ahead (3 camera heights = 11 cm) and drive the arc that reaches it.
+This is called *pure pursuit*. It has one main setting, which is easier to understand than the three gains of a PID.
 
-**Speed** is adaptive: it falls when the far offset is large (curve ahead) or little road is visible (sharp corner) and rises at most `accel_per_s` per second on straights; braking is immediate. If the lane is lost, speed decays to 0 (safety).
+**Correct the delay.** The wheels react about 0.16 s after the picture was taken (video, WiFi and servo; an estimate). The controller knows which commands it has sent in
+that time, so it first moves the line to where it will be when the command arrives. Without this the car swings left and right.
 
-## Run
-```bash
-python -m race.drive_sim --track oval        # also: hairpin, chicane; add --show for a live window
-python -m pytest tests                       # includes closed-loop lap tests (about 1 minute)
-PYTHONPATH=. python3 scripts/quick_laps.py 60 speed_max=80    # fast low-res experiment with config overrides
-```
-Each run writes `runs/<time>_sim_<track>/` with `original.mp4` (what the car sees), `overlay.mp4`, `log.csv` (`time,frame,wheel,speed`, 1800 rows for 60 s at 30 FPS) and `metrics.json`.
+**Remember the line.** In a sharp turn no dash is visible for a moment. The remembered line is moved along with the car, so the car
+keeps turning. After 1 s without seeing anything it stops.
 
-## Results (default config, 60 s, 640x360, zero lane departures)
+**Crooked wheels.** If the car needs steering on a straight, its wheels are not centered. The controller learns that offset by itself.
 
-| Track | Laps in 60 s | Lap time (steady) |
-|-------|:--:|:--:|
-| oval | 4 | 11.9 s |
-| hairpin | 4 | 14.5 s |
-| chicane | 4 | 14.5 s |
+## Speed
+Fast on straights (`speed_max`), slower before and in turns (`speed_min`). It looks `brake_look` ahead to brake in time.
 
-Every run: original video, overlay video and CSV have the same 1800 frames. Stress test (tests): the same settings also finish a lap in the lane with **100 ms command latency and 2.5x more camera noise** on all three tracks.
+## Results
+Simulator, 60 s, camera only, no human input. Zero lane departures in all five:
 
-![chicane run](img/closed_loop_chicane.png)
+| Track | Laps | Best lap | Mean distance from the center line |
+|---|---|---|---|
+| mat | 2 | 22.3 s | 0.7 cm |
+| white | 4 | 14.4 s | 0.7 cm |
+| mat_mirror | 2 | 22.2 s | 0.7 cm |
+| white_mirror | 4 | 14.3 s | 0.8 cm |
+| oval | 5 | 11.3 s | 1.2 cm |
 
-## Tuning notes (what the experiments showed)
-- Two real bugs were found by driving closed-loop: (1) a first frame with a cut-off lane could not be measured, fixed with a lane-width starting guess (`vision.lane_slope`); (2) large white curbs were mistaken for lane markings and treated as road, fixed by accepting only *thin* white with road on both sides (`vision.marking_max_px`).
-- In an ideal simulator the car can run at `speed_max` 100 % without leaving the lane (about 15 % faster laps), but with 100 ms latency plus noise that fails. The default `speed_max: 60` is the fastest setting that kept all tracks clean under the stress test. **Latency is the main limit on speed**; measure it on the real car (Sprint 5) and re-tune. Raise `speed_max` on a good link.
-- Higher `kp` (2.2+) oscillates under latency; `far_weight` 0.9 (mostly look-ahead) was the most stable.
+Harder conditions: [04-benchmark-tuning.md](04-benchmark-tuning.md). The real car has not been driven yet.
 
-## Limits
-- Simulator physics has no tire slip, so real cars will need lower speed or smoother steering. Parameters that depend on the real car: `sim.cmd_delay_frames`, `sim.steer_tau_s`, `sim.speed_tau_s`, `control.speed_max`, `control.steer_trim`.
-- Still no real FPV footage in the repo, so the vision thresholds are tuned on the simulator's look only.
+## Safety (real car and web page)
+Speed is set to 0 on STOP, on any error, after 60 s, when no new picture arrives for 0.5 s, and when the line is lost for 1 s.
+The drive command is sent *before* the overlay is drawn and saved; saving runs in a second thread, so a slow disk cannot delay the steering.

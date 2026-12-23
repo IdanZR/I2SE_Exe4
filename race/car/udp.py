@@ -4,6 +4,7 @@ Byte 9 = steering, byte 10 = throttle, byte 14 = XOR of bytes 9, 10, 11. 0x80 is
 Steering 0x40..0xC0 is full left..full right ('A' lowers it, 'D' raises it in the reference script).
 The reference script only ever used throttle 0x8A as 'gentle forward', so `throttle_max` (the byte for Speed 100 %)
 is deliberately conservative and MUST be raised step by step while testing on the real car.
+Small throttle values may not move the motor at all. `throttle_start` is the byte for the slowest speed that does.
 """
 import socket
 
@@ -14,11 +15,12 @@ STEERING, THROTTLE, CHECKSUM = 9, 10, 14
 CENTER = 0x80
 
 
-def build_packet(wheel: float, speed: float, steer_min=0x40, steer_max=0xC0, throttle_max=0x8A) -> bytes:
-    """Wheel/Speed in % -> packet. wheel 0/50/100 -> steer_min/0x80/steer_max, speed 0..100 -> 0x80..throttle_max."""
+def build_packet(wheel: float, speed: float, steer_min=0x40, steer_max=0xC0, throttle_max=0x8A, throttle_start=CENTER) -> bytes:
+    """Wheel/Speed in % -> packet. wheel 0/50/100 -> steer_min/0x80/steer_max, speed 0 -> 0x80,
+    speed 0+..100 -> throttle_start..throttle_max."""
     w = min(100.0, max(0.0, wheel)) / 100.0
     steer = round(steer_min + (steer_max - steer_min) * w) if abs(w - 0.5) > 1e-9 else CENTER
-    thr = round(CENTER + (throttle_max - CENTER) * min(100.0, max(0.0, speed)) / 100.0)
+    thr = round(throttle_start + (throttle_max - throttle_start) * min(100.0, speed) / 100.0) if speed > 0 else CENTER
     p = bytearray(BASE_PACKET)
     p[STEERING], p[THROTTLE] = steer, thr
     p[CHECKSUM] = p[9] ^ p[10] ^ p[11]
@@ -29,10 +31,11 @@ class UdpCar(CarInterface):
     """Real car over WiFi. Re-send at least ~20 times a second: the car expects a heartbeat."""
 
     def __init__(self, ip="172.16.11.1", port=23458, throttle_max=0x8A, steer_min=0x40, steer_max=0xC0,
-                 sock: socket.socket | None = None):
+                 throttle_start=CENTER, sock: socket.socket | None = None):
         super().__init__()
         self.addr = (ip, int(port))
-        self.kw = dict(steer_min=int(steer_min), steer_max=int(steer_max), throttle_max=int(throttle_max))
+        self.kw = dict(steer_min=int(steer_min), steer_max=int(steer_max), throttle_max=int(throttle_max),
+                       throttle_start=int(throttle_start))
         self.sock = sock
 
     def _open(self):

@@ -3,7 +3,16 @@
 A computer drives a mini RC car **by itself**. It watches the car's FPV (first-person) camera, finds the middle of the lane,
 and outputs two numbers every frame: **Wheel** and **Speed**. No human in the loop.
 
-> Status: **Sprint 5 done in software (car interface, safety, web UI, demo pack); real-car laps still to be tested**. Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md). Simulator: [docs/01-simulation.md](docs/01-simulation.md). Vision: [docs/02-vision-overlay.md](docs/02-vision-overlay.md). Control: [docs/03-control-sim.md](docs/03-control-sim.md). Benchmarks and tuning: [docs/04-benchmark-tuning.md](docs/04-benchmark-tuning.md). Car interface: [docs/05-car-interface.md](docs/05-car-interface.md). Demo pack, checklist, results: [docs/06-demo-results.md](docs/06-demo-results.md). Tests: [docs/TESTING.md](docs/TESTING.md).
+> **Status:** the software is complete and tested in the simulator and on the class videos. **It has not driven the real car yet.**
+> Next step: [docs/07-real-car.md](docs/07-real-car.md).
+
+![mat](docs/img/overlay_mat.png) ![white](docs/img/overlay_white.png)
+
+| Result so far | |
+|---|---|
+| Laps in 60 s, simulator | 2 on the mat (22 s per lap), 4 on the white board (14 s per lap), no lane departures |
+| Harder conditions, simulator | 39 of 40 new runs stayed in the lane; very dark shadows are not solved |
+| Class videos | center line found in 94-100 % of the frames |
 
 ## The problem
 
@@ -22,18 +31,13 @@ CSV logging, an FPV simulation, benchmarks, tests, a phone-friendly web UI, driv
 
 Out of scope: reverse driving, obstacles / other cars, learning-heavy approaches (deep nets, GPUs), multi-car racing.
 
-## Gates before we get the real car
+## How it works
 
-- **Gate A (Sprint 2):** real FPV video -> yellow center line + `Wheel`/`Speed` HUD, in real time.
-- **Gate B (Sprint 3):** the same control loop drives a FPV simulation around a full lap.
-
-## Tech stack (KISS)
-
-- **Python 3.10+**, **OpenCV + NumPy** for vision, plain Python for control and simulation.
-- Config in one **`config.yaml`** (PyYAML); tests with **pytest**.
-- **Web UI** (small Flask or FastAPI page, opened from a smartphone browser) - required by the assignment ("simple web-based app").
-- Simulation: lightweight custom FPV renderer in Python (chosen in Sprint 1, see docs/01-simulation.md).
-- Car link (Sprint 5): decided once we see the car's controller (likely HTTP/UDP/serial/BLE).
+```
+camera picture -> find the dashed line -> aim at a point ahead -> Wheel, Speed -> car
+```
+Python, OpenCV and NumPy only. No GPU, no neural network. All settings are in `configs/config.yaml`.
+Everything runs on a laptop that joins the car's WiFi. A phone opens the laptop's web page to start and stop.
 
 ## Repository layout
 
@@ -55,22 +59,27 @@ Every run writes to `runs/<timestamp>/`: `original.mp4`, `overlay.mp4`, `log.csv
 
 ```bash
 pip install -r requirements.txt
-python -m sim --track oval       # simulator demo -> runs/sim_demo/oval.mp4
-python -m race.benchmark --seconds 30                   # laps, departures, lateral error, FPS in 7 scenarios
-python -m web.app                                        # phone page: start/stop, live overlay, Wheel/Speed (http://<ip>:8765)
-python -m scripts.demo_pack                              # 1-min runs on all tracks with the artifact trio
-python -m scripts.car_check steer                        # real car bench check (see docs/05)
-python -m scripts.drive_real --seconds 60                # real car, autonomous, with watchdog
-python -m race.tune --trials 30                          # auto-tune the controller in simulation
-python -m race.drive_sim --track oval                   # autonomous 60 s run in the simulator -> runs/<time>_sim_oval/
-python -m race.run --video recordings/samples/fpv.mp4   # yellow center line + Wheel/Speed -> runs/<time>/
+python -m web.app                              # phone page: Start / STOP, live picture (http://<laptop-ip>:8765)
+python -m race.drive_sim --track mat           # drives 60 s in the simulator -> runs/<time>_sim_mat/
+python -m race.run --video clip.mp4            # yellow line + Wheel/Speed on a real video -> runs/<time>/
+python -m scripts.drive_real --seconds 60      # the real car (first read docs/07-real-car.md)
 ```
+
+More: `python -m race.benchmark` (all tracks and conditions), `python -m race.tune` (automatic tuning),
+`python -m scripts.demo_pack` (1-minute runs on all tracks), `python -m pytest tests`.
+
+## Documents
+
+| | |
+|---|---|
+| [SRS](docs/SRS.md), [ROADMAP](docs/ROADMAP.md) | requirements, milestones, what is still open |
+| [01 Simulation](docs/01-simulation.md) | technical review and our simulator |
+| [02 Vision](docs/02-vision-overlay.md), [03 Control](docs/03-control-sim.md) | how the line is found and followed |
+| [04 Benchmark](docs/04-benchmark-tuning.md), [TESTING](docs/TESTING.md) | results, tuning, tests |
+| [05 Car interface](docs/05-car-interface.md), [07 Real car](docs/07-real-car.md) | the car's protocol, setup and measuring |
+| [06 Demo and results](docs/06-demo-results.md) | checklist, result tables, conclusion |
 
 ## Team / demo overview
 
 Demo flow: (1) show the overlay on real FPV footage, (2) show the sim lap, (3) live race: open the web page on a phone,
 press Start, the car runs for 60 s, artifacts are saved. Team members: _to fill in_.
-
-## Sprints
-
-0 Setup & SRS - 1 Simulation - 2 Vision + overlay (Gate A) - 3 Control + sim (Gate B) - 4 Benchmarks & tests - 5 Real car & demo.

@@ -1,52 +1,55 @@
-"""Automatic tuning ("training") of the control parameters by random search in the simulator.
+"""Automatic tuning ("training") of the driving parameters by random search in the simulator.
 
-python -m race.tune --trials 30 --seconds 20            # about 15 minutes
-python -m race.tune --trials 40 --out configs/tuned.yaml
+python -m race.tune --trials 40                          # writes configs/tuned.yaml
 python -m race.benchmark --config configs/tuned.yaml     # compare with the default
 
-Every trial drives all tracks under the tuning scenarios and several seeds (default: ideal, latency, mild shadow; seeds 1-2) and gets
+Every trial drives the chosen tracks under several scenarios and noise seeds and gets
 score = distance driven (m) - 50 per lane departure. Trial 0 is the current config, so the result is never worse than it.
-Only the `control:` section is searched; vision is calibrated separately (race.calibrate).
+The first half of the trials is random over the whole range, the second half varies the best one found so far.
+Only the `control:` section is searched; the camera is calibrated separately (race.calibrate).
 """
 import argparse
 import csv
+import os
 import random
 from dataclasses import asdict
 from multiprocessing import Pool
 from pathlib import Path
 
+import cv2
 import yaml
 
-from sim import TRACKS, FpvSim
+from sim import FpvSim
 from sim.config import load_sim_config
 
 from .benchmark import SCENARIOS, fast_sim_config
-from .config import ControlConfig, VisionConfig, load_control, load_vision
+from .config import ControlConfig, load_control
 from .control import Controller
 from .drive_sim import drive
-from .vision import LaneDetector
+from .driver import Driver
 
 DEPARTURE_PENALTY = 50.0
 # parameter -> (low, high) of the search range
 SPACE = {
-    "kp": (1.0, 2.4), "ki": (0.0, 0.1), "kd": (0.0, 0.4), "far_weight": (0.5, 1.0), "far": (0.35, 0.8),
-    "steer_smooth": (0.1, 0.6), "speed_max": (45.0, 90.0), "speed_min": (25.0, 50.0),
-    "curve_slowdown": (0.4, 1.6), "vis_slowdown": (0.2, 1.2),
+    "look": (2.2, 4.0), "steer_smooth": (0.0, 0.5), "speed_max": (35.0, 100.0), "speed_min": (18.0, 50.0),
+    "brake_look": (4.0, 10.0), "brake_gain": (0.4, 1.6),
 }
 
 
 def evaluate(args):
-    params, scenarios, seconds, config_path, seeds = args
+    params, scenarios, tracks, seconds, config_path, seeds = args
     ctl_cfg = ControlConfig(**params)
     base, total, departures = load_sim_config(config_path), 0.0, 0
     for sc in scenarios:
         cfg = fast_sim_config(base, **SCENARIOS[sc])
-        for track in TRACKS:
+        for track in tracks:
             for seed in seeds:
-                info = drive(FpvSim(track, cfg, seed=seed), LaneDetector(load_vision(config_path)),
-                             Controller(ctl_cfg, cfg.fps), seconds)
+                driver = Driver(config_path, cfg.fps, controller=Controller(ctl_cfg, cfg.fps))
+                info = drive(FpvSim(track, cfg, seed=seed), driver, seconds)
                 total += info["progress_m"]
                 departures += info["departures"]
+                if departures > 2:                                # hopeless: save the time
+                    return params, total - DEPARTURE_PENALTY * departures, total, departures
     return params, total - DEPARTURE_PENALTY * departures, total, departures
 
 
@@ -54,8 +57,10 @@ def main():
     ap = argparse.ArgumentParser(prog="python -m race.tune")
     ap.add_argument("--trials", type=int, default=40)
     ap.add_argument("--seconds", type=float, default=30)
-    ap.add_argument("--scenarios", default="ideal,latency,shadow")
-    ap.add_argument("--seeds", default="1,2", help="simulator noise seeds; several seeds avoid tuning to one lucky run")
+    ap.add_argument("--tracks", default="mat,white")
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 4), help="parallel runs")
+    ap.add_argument("--scenarios", default="ideal,latency")
+    ap.add_argument("--seeds", default="1", help="simulator noise seeds; several seeds avoid tuning to one lucky run")
     ap.add_argument("--config", default="configs/config.yaml")
     ap.add_argument("--out", default="configs/tuned.yaml")
     ap.add_argument("--seed", type=int, default=0)
@@ -63,23 +68,31 @@ def main():
 
     rng = random.Random(a.seed)
     current = asdict(load_control(a.config))
-    trials = [current] + [{**current, **{k: round(rng.uniform(*r), 3) for k, r in SPACE.items()}} for _ in range(a.trials)]
-    scenarios = a.scenarios.split(",")
-    seeds = [int(s) for s in a.seeds.split(",")]
-    with Pool() as pool:
-        results = pool.map(evaluate, [(t, scenarios, a.seconds, a.config, seeds) for t in trials])
+    tracks, seeds = a.tracks.split(","), [int(s) for s in a.seeds.split(",")]
+    results = []
+
+    def run(pool, trials):
+        jobs = [(t, a.scenarios.split(","), tracks, a.seconds, a.config, seeds) for t in trials]
+        results.extend(pool.map(evaluate, jobs, chunksize=1))
+
+    with Pool(a.workers, cv2.setNumThreads, (1,)) as pool:
+        run(pool, [current] + [{**current, **{k: round(rng.uniform(*r), 3) for k, r in SPACE.items()}}
+                               for _ in range(a.trials // 2)])
+        best = max(results, key=lambda r: r[1])[0]
+        run(pool, [{**best, **{k: round(min(hi, max(lo, best[k] + rng.gauss(0, 0.12) * (hi - lo))), 3)
+                               for k, (lo, hi) in SPACE.items()}} for _ in range(a.trials - a.trials // 2)])
     results.sort(key=lambda r: -r[1])
     print(f"{'score':>8} {'distance':>9} {'departures':>10}")
     for params, score, dist, dep in results[:5]:
-        tag = "  <- current config" if params is trials[0] else ""
+        tag = "  <- current config" if params == current else ""
         print(f"{score:8.1f} {dist:9.1f} {dep:10d}{tag}")
     best = results[0][0]
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    full = yaml.safe_load(Path(a.config).read_text()) or {}
+    full = yaml.safe_load(Path(a.config).read_text(encoding="utf-8")) or {}
     full["control"] = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in best.items()}
-    out.write_text("# generated by race.tune\n" + yaml.safe_dump(full, sort_keys=False))
+    out.write_text("# generated by race.tune\n" + yaml.safe_dump(full, sort_keys=False), encoding="utf-8")
     with open(out.with_suffix(".trials.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["score", "distance_m", "departures", *SPACE])

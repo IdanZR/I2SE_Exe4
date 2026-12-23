@@ -5,16 +5,16 @@ Autonomous control of a mini FPV RC car from live/recorded FPV video. Goal: maxi
 Minimum: one full lap < 60 s. Track layout may change. No human in the loop during a race.
 
 ## 2. Definitions
-- **FPV**: first-person-view camera mounted on the car. **Lane**: dark road between white (dashed) lines / red-white curbs.
-- **Center line**: estimated middle of the lane in the image. **Lap**: one full circuit of the track.
+- **FPV**: first-person-view camera mounted on the car. **Lane**: the road between its two edge lines (or red-white curbs), with a dashed line in the middle.
+- **Center line**: the dashed line in the middle of the road. The car drives along it. **Lap**: one full circuit of the track.
 
 ## 3. Functional requirements
 
 | ID | Requirement |
 |----|-------------|
 | FR-1 | **Ingest** FPV frames from a video file, a live stream/camera, or the simulator, through one common "frame source" interface. |
-| FR-2 | **Detect** the lane boundaries per frame (color/edge based, lighting-tolerant) and compute the lane center line. |
-| FR-3 | If markings are partly missing, **fall back** to the last valid estimate (or the one visible boundary + typical lane width) instead of failing. |
+| FR-2 | **Detect** the dashed center line in every frame, on dark and on light tracks, tolerant to lighting. |
+| FR-3 | If no dash is visible, **fall back** to the road edge or to the remembered line, for at most 1 s; then stop. |
 | FR-4 | **Control**: from the center line compute `Wheel` (steering) and `Speed` (slower on curves / large error, faster on straights), fully automatically. |
 | FR-5 | **Output** commands every frame to the active sink: overlay only (video), simulator, or the real car. |
 | FR-6 | **Overlay**: draw the center line in **yellow** and a HUD text `Wheel: XX%`, `Speed: XX%` on each frame. |
@@ -29,7 +29,7 @@ Minimum: one full lap < 60 s. Track layout may change. No human in the loop duri
 | ID | Requirement |
 |----|-------------|
 | NFR-1 | **Real time**: >= 25 FPS end to end, per-frame processing latency <= 40 ms on a normal laptop CPU (no GPU). |
-| NFR-2 | **Generalization**: works on unseen tracks and lighting changes by changing only `config.yaml`, never code. |
+| NFR-2 | **Generalization**: works on unseen tracks and lighting changes by changing at most `config.yaml`, never code. |
 | NFR-3 | **Usability / KISS**: install = `pip install -r requirements.txt`; one command per task; README quick-start works for non-CS students. |
 | NFR-4 | **Reliability**: no crash on a dropped/blank frame; a full 60 s run completes; outputs always saved even on abort. |
 | NFR-5 | **Determinism**: simulation and benchmarks are reproducible with a fixed seed. |
@@ -54,8 +54,8 @@ time,frame,wheel,speed
 **Run folder**: `runs/<YYYYmmdd_HHMMSS>/{original.mp4, overlay.mp4, log.csv}`; same frame count and FPS in all three.
 
 ## 6. Constraints and assumptions
-- Camera is low and fixed on the car; track is dark with white lines and red/white curbs.
-- Car control link and exact camera specs are unknown until the car is delivered (Sprint 5); the sink is an interface so this can be swapped.
+- Camera is low and fixed on the car; the track is flat and has a dashed center line that contrasts with the road (dark mat with white dashes, or white board with black dashes).
+- The car has its own WiFi: RTSP video, UDP commands ([05-car-interface.md](05-car-interface.md)). Its speed, steering angle and delay are estimates until measured.
 - Python + OpenCV only; no GPU or cloud.
 
 ## 7. Acceptance

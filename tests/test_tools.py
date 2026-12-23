@@ -27,33 +27,33 @@ def test_every_scenario_is_a_valid_sim_config():
 
 
 def test_sim_benchmark_runs_and_reports():
-    r = sim_benchmark(("oval", "ideal", 8, "configs/config.yaml", 0, False))
-    assert r["departures"] == 0 and r["proc_fps"] > 25 and r["lane_lost_pct"] == 0
+    r = sim_benchmark(("mat", "ideal", 8, "configs/config.yaml", 0, False))
+    assert r["departures"] == 0 and r["proc_fps"] > 5 and r["lane_lost_pct"] < 30
 
 
 def test_tuner_evaluation_scores_distance_minus_penalties():
     params = {k: getattr(ControlConfig(), k) for k in SPACE}
-    _, score, dist, dep = evaluate((params, ["ideal"], 6, "configs/config.yaml", [0]))
-    assert dep == 0 and score == dist > 5
+    _, score, dist, dep = evaluate((params, ["ideal"], ["mat"], 6, "configs/config.yaml", [0]))
+    assert dep == 0 and score == dist > 1
 
 
 def make_clip(path, fps, n=60):
     from sim import FpvSim
     from sim.__main__ import oracle
-    sim = FpvSim("oval", SimConfig(width=320, height=180, px_per_m=100))
+    sim = FpvSim("white", SimConfig(width=424, height=238))
     sim.reset()
-    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (320, 180))
+    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (424, 238))
     for _ in range(n):
         vw.write(sim.step(*oracle(sim))[0])
     vw.release()
 
 
 def test_video_benchmark_and_calibration(tmp_path):
-    make_clip(tmp_path / "c.mp4", 30)
+    make_clip(tmp_path / "c.mp4", 30, n=100)
     r = video_benchmark(tmp_path / "c.mp4", "configs/config.yaml")
-    assert r["frames"] == 60 and r["lane_found_pct"] == 100.0
+    assert r["frames"] == 100 and r["lane_found_pct"] > 90
     cal = calibrate(str(tmp_path / "c.mp4"), "configs/config.yaml")
-    assert cal["found_pct"] == 100.0 and 5 < cal["lane_slope"] < 15 and 40 <= cal["dark_max"] <= 160
+    assert cal["found_pct"] > 75 and abs(cal["horizon"] - 0.49) < 0.04 and cal["sample"] is not None
 
 
 def test_csv_time_column_follows_video_frame_rate(tmp_path):

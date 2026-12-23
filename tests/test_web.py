@@ -3,6 +3,13 @@ import time
 from web.app import create_app
 
 
+def wait_for(condition, seconds=15):
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, "timeout"
+        time.sleep(0.05)
+
+
 def test_web_run_in_sim(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     import shutil, pathlib
@@ -10,14 +17,12 @@ def test_web_run_in_sim(tmp_path, monkeypatch):
     app = create_app(str(tmp_path / "config.yaml"))
     c = app.test_client()
     assert "Wheel" in c.get("/").get_data(as_text=True)
-    assert "sim:oval" in c.get("/api/sources").get_json()
-    assert c.post("/api/start", json={"source": "sim:oval", "seconds": 1}).status_code == 200
-    assert c.post("/api/start", json={"source": "sim:oval"}).status_code == 400      # already running
-    time.sleep(0.8)
-    assert c.get("/api/status").get_json()["frames"] > 3
+    assert "sim:mat" in c.get("/api/sources").get_json()
+    assert c.post("/api/start", json={"source": "sim:mat", "seconds": 20}).status_code == 200
+    assert c.post("/api/start", json={"source": "sim:mat"}).status_code == 400      # already running
+    wait_for(lambda: c.get("/api/status").get_json()["frames"] > 3)
     c.post("/api/stop")
-    time.sleep(0.5)
-    assert c.get("/api/status").get_json()["status"] in ("stopped", "finished")
+    wait_for(lambda: c.get("/api/status").get_json()["status"] == "stopped")
 
 
 def test_cross_site_post_is_refused_and_bad_source_rejected(tmp_path):

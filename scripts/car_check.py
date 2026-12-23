@@ -3,13 +3,18 @@
     python -m scripts.car_check steer            # sweep wheel 50 -> 0 -> 100 -> 50 (watch which way the wheels turn)
     python -m scripts.car_check speed            # step Speed 0 -> 10 -> 20 ... up to --max-speed, 1 s each
     python -m scripts.car_check keys             # live keyboard: A/D wheel, W/S speed +/-, X stop, Q quit (needs a display)
+    python -m scripts.car_check distance --speed 50   # drive straight 2 s, measure with a tape -> control.full_speed
+    python -m scripts.car_check circle --speed 40     # full right circle, measure its diameter -> control.full_steer_deg
     add --dry-run to print the bytes instead of sending them.
 """
 import argparse
+import math
 import time
 
 from race.car import UdpCar
 from race.car.udp import build_packet
+from race.config import load_car
+from sim.config import load_sim_config
 
 HZ = 20
 
@@ -36,8 +41,33 @@ def steer(car):
 
 def speed(car, top):
     for s in range(0, int(top) + 1, 10):
-        print(f"speed {s}")
+        print(f"speed {s}  (throttle byte 0x{build_packet(50, s, **car.kw)[10]:02X})")
         hold(car, 50, s, 1.0)
+
+
+def full_speed(meters, seconds, speed_pct, cam_height_m):
+    """Camera heights per second at Speed 100 %."""
+    return meters / seconds / (speed_pct / 100) / cam_height_m
+
+
+def full_steer_deg(diameter_m, wheelbase_m):
+    """Wheel angle that drives a circle of this diameter (measured at the middle of the car)."""
+    return math.degrees(math.atan(wheelbase_m / (diameter_m / 2)))
+
+
+def distance(car, pct, sim):
+    hold(car, 50, pct, 2.0)
+    car.stop()
+    m = float(input("Distance driven in cm: ")) / 100
+    print(f"config:  control.full_speed: {full_speed(m, 2.0, pct, sim.cam_height_m):.1f}"
+          f"    sim.max_speed_mps: {m / 2 / (pct / 100):.2f}")
+
+
+def circle(car, pct, sim):
+    hold(car, 100, pct, 4.0)
+    car.stop()
+    d = float(input("Diameter of the circle in cm (middle of the car): ")) / 100
+    print(f"config:  control.full_steer_deg and sim.max_steer_deg: {full_steer_deg(d, sim.wheelbase_m):.1f}")
 
 
 def keys(car):
@@ -62,17 +92,21 @@ def keys(car):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["steer", "speed", "keys"])
-    ap.add_argument("--ip", default="172.16.11.1")
-    ap.add_argument("--port", type=int, default=23458)
-    ap.add_argument("--throttle-max", type=lambda x: int(x, 0), default=0x8A)
+    ap.add_argument("mode", choices=["steer", "speed", "keys", "distance", "circle"])
+    ap.add_argument("--config", default="configs/config.yaml")
+    ap.add_argument("--ip", default=None, help="default: car.ip in the config")
+    ap.add_argument("--throttle-max", type=lambda x: int(x, 0), default=None, help="default: car.throttle_max in the config")
+    ap.add_argument("--speed", type=float, default=50, help="Speed %% for distance / circle")
     ap.add_argument("--max-speed", type=float, default=30)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
-    car = UdpCar(a.ip, a.port, throttle_max=a.throttle_max, sock=PrintSock() if a.dry_run else None)
+    cc, sim = load_car(a.config), load_sim_config(a.config)
+    car = UdpCar(a.ip or cc.ip, cc.port, throttle_max=a.throttle_max or cc.throttle_max, throttle_start=cc.throttle_start,
+                 sock=PrintSock() if a.dry_run else None)
     with car:
         try:
-            {"steer": steer, "speed": lambda c: speed(c, a.max_speed), "keys": keys}[a.mode](car)
+            {"steer": steer, "speed": lambda c: speed(c, a.max_speed), "keys": keys,
+             "distance": lambda c: distance(c, a.speed, sim), "circle": lambda c: circle(c, a.speed, sim)}[a.mode](car)
         except KeyboardInterrupt:
             pass
 

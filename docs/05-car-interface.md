@@ -36,18 +36,16 @@ register_car("http", HttpCar)
 car = make_car("http", url="http://192.168.4.1/drive")
 ```
 
-The transport is chosen once the real controller is known; only this adapter changes.
-
 ## Real car (UDP)
 
-`python -m race.run --video rtsp://172.16.11.1/live/ch00_1 --car udp` reads the car's camera, drives it, and always sends
-stop on exit. Wheel 0/50/100 maps to steering byte 0x40/0x80/0xC0, Speed 0-100 maps to throttle 0x80 up to `--throttle-max`.
+`python -m scripts.drive_real` reads the car's camera, drives it, and always sends stop on exit. The packet is 16 bytes:
 
-Safety: the only throttle value known to be safe is 0x8A (gentle forward), so `--throttle-max` defaults to it.
-Raise it step by step (e.g. 0x8E, 0x92, ...) with the car lifted or in an open space. The steering direction (higher byte = right)
-follows the reference script's `D` key and still has to be confirmed on the car.
+| Byte | Meaning |
+|---|---|
+| 9 | steering: Wheel 0 / 50 / 100 = 0x40 / 0x80 / 0xC0 |
+| 10 | throttle: 0x80 = stop, Speed 0+..100 = `car.throttle_start` .. `car.throttle_max` |
+| 14 | check byte: byte 9 XOR byte 10 XOR byte 11 |
 
-## Bench check before autonomous driving
-
-`python -m scripts.car_check steer|speed|keys` (add `--dry-run` to only print the packets). `steer` sweeps the wheel so you can confirm
-left/right, `speed` steps Speed up to `--max-speed` (default 30 %), `keys` is live keyboard control. Ctrl+C or leaving always sends stop.
+Safety: the only throttle value known to be safe is 0x8A (gentle forward), so `throttle_max` starts there. Small values may not
+move the motor at all; `throttle_start` is the smallest one that does. The steering direction follows the course's reference
+script and still has to be confirmed on the car. All measuring steps: [07-real-car.md](07-real-car.md).

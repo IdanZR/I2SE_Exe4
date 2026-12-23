@@ -1,43 +1,47 @@
 """Live driving loop with safety: camera or simulator -> lane -> controller -> car, in a background thread.
 
+Short reaction time: the command goes out right after the frame was processed. Drawing and saving happen in a second
+thread, so a slow disk never delays the steering.
+
 Safety (FR-11): Speed is forced to 0 on Stop, when no new camera frame arrives for `video_timeout_s`, after
 `max_run_s`, and on any error. The car is always closed (stop sent) when the run ends.
 """
 from __future__ import annotations
 
+import queue
 import threading
 import time
 
 import cv2
 
 from .car import CarInterface
-from .config import SafetyConfig, load_control, load_safety, load_vision
-from .control import Controller
+from .config import SafetyConfig, load_safety
+from .driver import Driver
 from .logger import RunLogger
 from .overlay import draw_overlay
-from .vision import LaneDetector
 
 
 class LiveDriver:
-    def __init__(self, get_frame, car: CarInterface, cfg_path="configs/config.yaml", fps=30.0, size=(640, 360),
-                 out_root="runs", name=None, safety: SafetyConfig | None = None, on_close=None):
-        """get_frame() -> (frame or None, age_s). Frames are paced to `fps`."""
+    def __init__(self, get_frame, car: CarInterface, cfg_path="configs/config.yaml", fps=25.0, size=(640, 360),
+                 out_root="runs", name=None, safety: SafetyConfig | None = None, on_close=None, paced=True):
+        """get_frame() -> (frame or None, age_s); the same frame object is never processed twice.
+        paced: wait 1/fps between frames (simulator). A real camera sets the pace itself: paced=False."""
         self.get_frame, self.car, self.fps, self.size = get_frame, car, float(fps), size
         self.cfg_path, self.out_root, self.name = cfg_path, out_root, name
         self.safety = safety or load_safety(cfg_path)
-        self.on_close = on_close
+        self.on_close, self.paced = on_close, paced
         self._stop = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
         self.state = {"status": "idle", "wheel": 50.0, "speed": 0.0, "frames": 0, "seconds": 0.0, "dir": None,
-                      "lane_found": False, "error": None}
+                      "lane_found": False, "process_ms": 0.0, "not_saved": 0, "error": None}
         self._jpeg = None
 
     def start(self):
         if self._thread and self._thread.is_alive():
             raise RuntimeError("already running")
         self._stop.clear()
-        self.state.update(status="running", frames=0, seconds=0.0, error=None)
+        self.state.update(status="running", frames=0, seconds=0.0, not_saved=0, error=None)
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
         return self
@@ -63,18 +67,40 @@ class LiveDriver:
         with self._lock:
             self.state.update(kw)
 
+    def _save_loop(self, jobs, log):
+        """Second thread: overlay picture, web preview, video files and CSV."""
+        while True:
+            job = jobs.get()
+            if job is None:
+                return
+            t, frame, lane, wheel, speed = job
+            try:
+                over = draw_overlay(frame, lane, wheel, speed)
+                if (over.shape[1], over.shape[0]) != tuple(self.size):
+                    frame, over = cv2.resize(frame, self.size), cv2.resize(over, self.size)
+                log.write(frame, over, wheel, speed, t)
+                small = cv2.resize(over, (640, int(640 * over.shape[0] / over.shape[1])))
+                ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                if ok:
+                    with self._lock:
+                        self._jpeg = buf.tobytes()
+            except Exception as e:                   # e.g. disk full: report it, the car keeps its safe loop
+                self._set(error=f"saving failed: {type(e).__name__}: {e}")
+
     def _run(self):
         sf = self.safety
-        det = LaneDetector(load_vision(self.cfg_path))
-        ctl = Controller(load_control(self.cfg_path), self.fps)
-        dt = 1.0 / self.fps
-        hb = 1.0 / max(sf.heartbeat_hz, 1.0)
+        dt, hb = 1.0 / self.fps, 1.0 / max(sf.heartbeat_hz, 1.0)
         status = "finished"
-        log = RunLogger(self.out_root, self.fps, self.size, self.name)
-        self._set(dir=str(log.dir))
-        t_start = time.monotonic()
-        next_t = t_start
+        log = saver = None
+        jobs = queue.Queue(maxsize=100)              # about 4 seconds of video
         try:
+            driver = Driver(self.cfg_path, self.fps)
+            log = RunLogger(self.out_root, self.fps, self.size, self.name)
+            self._set(dir=str(log.dir))
+            saver = threading.Thread(target=self._save_loop, args=(jobs, log), daemon=True)
+            saver.start()
+            t_start = next_t = time.monotonic()
+            last_frame, last_sent, t_first = None, 0.0, None
             self.car.open()
             while not self._stop.is_set():
                 now = time.monotonic()
@@ -82,30 +108,34 @@ class LiveDriver:
                     break
                 frame, age = self.get_frame()
                 if frame is None or age > sf.video_timeout_s:
-                    ctl.reset()
+                    driver.reset()
                     self.car.send(50, 0)
                     self._set(status="video lost - stopped", wheel=50.0, speed=0.0, seconds=now - t_start)
                     time.sleep(hb)
                     continue
-                if frame.shape[1] != self.size[0] or frame.shape[0] != self.size[1]:
-                    frame = cv2.resize(frame, self.size)
-                lane = det.detect(frame)
-                wheel, speed = ctl.update(lane)
-                over = draw_overlay(frame, lane, wheel, speed)
-                log.write(frame, over, wheel, speed)
-                sent = self.car.send(wheel, speed)
-                ok, buf = cv2.imencode(".jpg", over, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                if frame is last_frame:              # nothing new yet: only keep the car's heartbeat alive
+                    if now - last_sent > hb:
+                        self.car.send(self.car.last.wheel, self.car.last.speed)
+                        last_sent = now
+                    time.sleep(0.002)
+                    continue
+                last_frame = frame
+                lane, wheel, speed = driver.step(frame)
+                sent = self.car.send(wheel, speed)   # first drive, then draw and save
+                last_sent = time.monotonic()
+                t_first = now if t_first is None else t_first
                 with self._lock:
-                    self.state.update(status="running", wheel=sent.wheel, speed=sent.speed, frames=log.frame,
-                                      seconds=time.monotonic() - t_start, lane_found=bool(lane.found))
-                    if ok:
-                        self._jpeg = buf.tobytes()
-                next_t += dt
-                delay = next_t - time.monotonic()
-                if delay > 0:
-                    time.sleep(delay)
-                else:
-                    next_t = time.monotonic()
+                    self.state.update(status="running", wheel=sent.wheel, speed=sent.speed, lane_found=bool(lane.found),
+                                      frames=self.state["frames"] + 1, seconds=last_sent - t_start,
+                                      process_ms=round(1000 * (last_sent - now), 1))
+                try:
+                    t = None if self.paced else now - t_first
+                    jobs.put_nowait((t, frame, lane, sent.wheel, sent.speed))
+                except queue.Full:
+                    self._set(not_saved=self.state["not_saved"] + 1)
+                if self.paced:
+                    next_t = max(next_t + dt, time.monotonic() - dt)
+                    time.sleep(max(0.0, next_t - time.monotonic()))
             if self._stop.is_set():
                 status = "stopped"
         except Exception as e:                       # any failure: stop the car, report it
@@ -113,9 +143,13 @@ class LiveDriver:
             self._set(error=f"{type(e).__name__}: {e}")
         finally:
             try:
-                self.car.close()
+                self.car.close()                     # first of all, stop the car
             finally:
-                log.close()
+                if saver:
+                    jobs.put(None)
+                    saver.join(30)
+                if log:
+                    log.close()
                 if self.on_close:
                     self.on_close()
                 self._set(status=status, wheel=50.0, speed=0.0)

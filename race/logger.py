@@ -1,4 +1,4 @@
-"""One folder per run: original.mp4, overlay.mp4 and log.csv (time,frame,wheel,speed) at the video frame rate."""
+"""One folder per run: original.mp4, overlay.mp4 and log.csv (time,frame,wheel,speed), one row per video frame."""
 import csv
 import time
 from pathlib import Path
@@ -7,7 +7,7 @@ import cv2
 
 
 class RunLogger:
-    def __init__(self, root="runs", fps=30.0, size=(640, 360), name=None):
+    def __init__(self, root="runs", fps=25.0, size=(640, 360), name=None):
         self.fps = float(fps)
         base = Path(root) / (name or time.strftime("%Y%m%d_%H%M%S"))
         self.dir, n = base, 1
@@ -23,10 +23,12 @@ class RunLogger:
         self._csv.writerow(["time", "frame", "wheel", "speed"])
         self.frame = 0
 
-    def write(self, original, overlay, wheel, speed):
+    def write(self, original, overlay, wheel, speed, t=None):
+        """t: time in seconds; default is frame / fps."""
+        t = self.frame / self.fps if t is None else t
         self._orig.write(original)
         self._over.write(overlay)
-        self._csv.writerow([f"{self.frame / self.fps:.3f}", self.frame, f"{wheel:.1f}", f"{speed:.1f}"])
+        self._csv.writerow([f"{t:.3f}", self.frame, f"{wheel:.1f}", f"{speed:.1f}"])
         self.frame += 1
 
     def close(self):

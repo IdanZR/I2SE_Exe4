@@ -9,7 +9,7 @@ import time
 from flask import Flask, Response, abort, jsonify, request
 
 from race.car import UdpCar, SimCar
-from race.config import load_run
+from race.config import load_car, load_run, load_safety
 from race.live import LiveDriver
 from race.sources import LatestFrame
 from sim import FpvSim, TRACKS
@@ -35,8 +35,8 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <img id="v" alt="live overlay">
 <div class="big"><div>Wheel<b id="w">-</b></div><div>Speed<b id="s">-</b></div><div>Time<b id="t">-</b></div></div>
 <div id="status">idle</div><div id="err"></div>
-<div class="row"><select id="src"></select><input id="ip" placeholder="car IP" value="172.16.11.1"></div>
-<div class="row"><input id="tmax" value="0x8A" title="throttle byte for Speed 100%"><input id="secs" type="number" value="60" title="seconds"></div>
+<div class="row"><select id="src"></select><input id="ip" placeholder="car IP (from config)"></div>
+<div class="row"><input id="tmax" placeholder="max throttle (from config)" title="throttle byte for Speed 100%, e.g. 0x8A"><input id="secs" type="number" value="60" title="seconds"></div>
 <div class="row"><button id="go">Start</button><button id="stop">STOP</button></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -57,10 +57,9 @@ class Runner:
         self.cfg_path = cfg_path
         self.driver = None
 
-    def start(self, source, ip=None, throttle_max=0x8A, seconds=60.0):
+    def start(self, source, ip=None, throttle_max=None, seconds=60.0):
         if self.driver and self.driver.running:
             raise RuntimeError("a run is already active - press STOP first")
-        from race.config import load_safety
         safety = load_safety(self.cfg_path)
         safety.max_run_s = float(seconds)
         if source.startswith("sim:"):
@@ -73,12 +72,14 @@ class Runner:
             self.driver = LiveDriver(lambda: (car.frame, 0.0), car, self.cfg_path, cfg.fps, (cfg.width, cfg.height),
                                      name=time.strftime("%Y%m%d_%H%M%S") + f"_web_{track}", safety=safety)
         elif source == "real car":
-            ip = ip or "172.16.11.1"
+            cc = load_car(self.cfg_path)
+            ip = ip or cc.ip
             cam = LatestFrame(f"rtsp://{ip}/live/ch00_1", load_run(self.cfg_path).fps)
-            car = UdpCar(ip, 23458, throttle_max=int(str(throttle_max), 0))
+            car = UdpCar(ip, cc.port, throttle_start=cc.throttle_start,
+                         throttle_max=int(str(throttle_max), 0) if throttle_max else cc.throttle_max)
             self.driver = LiveDriver(cam.get, car, self.cfg_path, cam.fps, cam.size,
                                      name=time.strftime("%Y%m%d_%H%M%S") + "_web_realcar", safety=safety,
-                                     on_close=cam.close)
+                                     on_close=cam.close, paced=False)
         else:
             raise ValueError(f"unknown source {source}")
         self.driver.start()
@@ -116,7 +117,7 @@ def create_app(cfg_path="configs/config.yaml", runner=None):
     def start():
         b = request.get_json(silent=True) or {}
         try:
-            run.start(b.get("source", "sim:oval"), b.get("ip"), b.get("throttle_max", 0x8A), b.get("seconds", 60))
+            run.start(b.get("source", "sim:mat"), b.get("ip"), b.get("throttle_max"), b.get("seconds", 60))
         except Exception as e:
             return jsonify(error=f"{type(e).__name__}: {e}"), 400
         return jsonify(ok=True)
@@ -149,7 +150,7 @@ def create_app(cfg_path="configs/config.yaml", runner=None):
 
 def main():
     ap = argparse.ArgumentParser(prog="python -m web.app")
-    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = phones on the same WiFi can open the page")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--config", default="configs/config.yaml")
     a = ap.parse_args()

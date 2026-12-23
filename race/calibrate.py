@@ -1,12 +1,13 @@
-"""Calibrate the vision for a new camera / track from a short real FPV clip.
+"""Calibrate the camera model from a short real FPV clip (another car, or the camera was moved).
 
 python -m race.calibrate --video recordings/samples/fpv.mp4 [--out configs/calibrated.yaml]
 
-Runs the detector on the clip and reports how often the lane is found, what lane-width slope and dark-road level it
-learned, and a sample overlay image. With --out it writes a config with the learned `lane_slope` and `dark_max`.
-Aim for a lane-found rate above 95 %. If it is lower, look at the saved image and adjust `horizon` / `roi_top`.
+The dashes of the center line are painted at equal distances. If the horizon row in the config is right, the detector
+sees equal distances on the floor; if it is wrong, they grow or shrink with the distance. So we try several horizon rows
+and take the one with the most even spacing, if it is clearly better than the current one. A sample picture is saved: the yellow line must lie on the dashes.
 """
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -19,47 +20,71 @@ from .sources import VideoSource
 from .vision import LaneDetector
 
 
-def calibrate(video, config_path, max_frames=600):
-    src = VideoSource(video)
-    cfg = load_vision(config_path)
-    det = LaneDetector(cfg)
-    found, darks, slopes, n, sample = 0, [], [], 0, None
-    for i, frame in enumerate(src):
-        if i >= max_frames:
-            break
-        lane = det.detect(frame)
+def spacing(frames, cfg):
+    """-> (share of frames with a line in %, unevenness of the dash distances, usual distance). Lower unevenness is better."""
+    det, found, trend, steps = LaneDetector(cfg), 0, [], []
+    for f in frames:
+        lane = det.detect(f)
         found += lane.found
-        darks.append(det._dark)
-        if det._slope is not None:
-            slopes.append(det._slope)
-        n += 1
-        if lane.found and i == min(60, max_frames // 2):
-            sample = draw_overlay(frame, lane, 50, 0)
+        if lane.found and len(det.dashes) >= 4:
+            p = det.dashes
+            d = np.linalg.norm(np.diff(p, axis=0), axis=1)
+            steps += list(d)
+            trend.append(np.log(d[-1] / d[0]) / np.log(p[-1, 1] / p[0, 1]) if p[-1, 1] > 1.3 * p[0, 1] else np.nan)
+    trend = np.array(trend, float)
+    trend = trend[np.isfinite(trend)]
+    uneven = abs(float(np.median(trend))) if len(trend) >= 5 else float("inf")
+    return 100 * found / max(len(frames), 1), uneven, float(np.median(steps)) if steps else 0.0
+
+
+def calibrate(video, config_path, max_frames=150):
+    src = VideoSource(video)
+    frames = []
+    for i, f in enumerate(src):
+        if i % 4 == 0:
+            frames.append(cv2.resize(f, (848, int(848 * f.shape[0] / f.shape[1]))))
+        if len(frames) >= max_frames:
+            break
     src.close()
-    if n == 0:
+    if not frames:
         raise ValueError("no frames could be read")
-    return {"frames": n, "found_pct": 100 * found / n, "dark_max": float(np.median(darks[n // 4:])),
-            "lane_slope": float(np.median(slopes)) if slopes else cfg.lane_slope, "sample": sample}
+    cfg = load_vision(config_path)
+    rows = [(h, *spacing(frames, replace(cfg, horizon=h))) for h in np.round(np.arange(0.40, 0.581, 0.02), 3)]
+    good = [r for r in rows if r[1] >= max(x[1] for x in rows) - 10 and np.isfinite(r[2])]
+    now = (cfg.horizon, *spacing(frames, cfg))
+    best = min(good, key=lambda r: r[2]) if good else now
+    if now[1] >= best[1] - 10 and now[2] < best[2] + 0.25:        # not clearly better: keep the current value
+        best = now
+    det = LaneDetector(replace(cfg, horizon=float(best[0])))
+    sample = None
+    for f in frames:
+        lane = det.detect(f)
+        if lane.found and (sample is None or len(lane.path) > sample[0]):
+            sample = (len(lane.path), draw_overlay(f, lane, 50, 0))
+    rows = sorted(rows + [now])
+    return {"frames": len(frames), "horizon": float(best[0]), "found_pct": best[1], "step": best[3], "table": rows,
+            "sample": sample[1] if sample else None}
 
 
 def main():
     ap = argparse.ArgumentParser(prog="python -m race.calibrate")
     ap.add_argument("--video", required=True)
     ap.add_argument("--config", default="configs/config.yaml")
-    ap.add_argument("--out", default=None, help="write a config with the learned values")
+    ap.add_argument("--out", default=None, help="write a config with the measured horizon and dash distance")
     a = ap.parse_args()
     r = calibrate(a.video, a.config)
-    print(f"frames: {r['frames']} | lane found: {r['found_pct']:.1f} % | learned dark level: {r['dark_max']:.0f} | "
-          f"lane slope: {r['lane_slope']:.2f}")
-    if r["found_pct"] < 95:
-        print("WARNING: lane found in < 95 % of frames. Check horizon / roi_top, and the saved sample image.")
+    print("horizon  line found %  uneven spacing  dash distance (camera heights)")
+    for h, f, u, s in r["table"]:
+        print(f"{h:7.2f}  {f:12.1f}  {u:14.2f}  {s:13.2f}{'   <- best' if h == r['horizon'] else ''}")
+    if r["found_pct"] < 90:
+        print("WARNING: line found in < 90 % of the frames. Look at the sample picture.")
     if r["sample"] is not None:
         cv2.imwrite("calibration_sample.png", r["sample"])
-        print("sample overlay saved to calibration_sample.png")
+        print("sample saved to calibration_sample.png")
     if a.out:
-        full = yaml.safe_load(Path(a.config).read_text()) or {}
-        full.setdefault("vision", {}).update(dark_max=int(round(r["dark_max"])), lane_slope=round(r["lane_slope"], 2))
-        Path(a.out).write_text("# generated by race.calibrate\n" + yaml.safe_dump(full, sort_keys=False))
+        full = yaml.safe_load(Path(a.config).read_text(encoding="utf-8")) or {}
+        full.setdefault("vision", {}).update(horizon=r["horizon"], step=round(r["step"], 2))
+        Path(a.out).write_text("# generated by race.calibrate\n" + yaml.safe_dump(full, sort_keys=False), encoding="utf-8")
         print(f"calibrated config written to {a.out}")
 
 
