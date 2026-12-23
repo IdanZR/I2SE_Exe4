@@ -16,7 +16,7 @@ Goal: be sure, before the car is on the floor, that (1) the numbers are right, (
 | Benchmark and tuner math, calibration | `test_tools.py` |
 | Car link: packet bytes, limits, always stops on close | `test_car.py` |
 | Live loop: timeout, STOP, lost video, error, slow disk | `test_live.py` |
-| Web page: start / stop, wrong input, requests from other sites refused | `test_web.py` |
+| Web page: start / stop, manual driving, stop when the page is silent, wrong input, requests from other sites refused | `test_web.py` |
 | Measuring tools: delay, speed, steering | `test_real_car_tools.py` |
 
 ## 2. Whole system

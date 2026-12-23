@@ -84,3 +84,17 @@ def test_slow_saving_does_not_slow_down_driving(tmp_path, monkeypatch):
     assert len(car.sent) > 12
     d.join(20)
     assert d.state["status"] == "finished"
+
+
+def test_manual_commands_reach_the_car_between_frames_and_run_out(tmp_path):
+    from race.manual import ManualControl
+    car, frame, man = RecordingCar(), np.zeros((120, 160, 3), np.uint8), ManualControl(timeout_s=0.3)
+    d = LiveDriver(lambda: (frame, 0.0), car, size=(160, 120), out_root=str(tmp_path), safety=SafetyConfig(max_run_s=1.2),
+                   paced=False, manual=man)
+    d.start()
+    time.sleep(0.4)
+    man.set(80, 30, 1)
+    d.join(10)
+    speeds = [c.speed for c in car.sent]
+    assert 30 in speeds and speeds[-1] == 0
+    assert speeds[len(speeds) - speeds[::-1].index(30)] == 0 and sum(s == 30 for s in speeds) < 12      # stopped after 0.3 s

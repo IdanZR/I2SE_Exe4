@@ -59,7 +59,7 @@ Every run writes to `runs/<timestamp>/`: `original.mp4`, `overlay.mp4`, `log.csv
 
 ```bash
 pip install -r requirements.txt
-python -m web.app                              # phone page: Start / STOP, live picture (http://<laptop-ip>:8765)
+python -m web.app                              # web page: autonomous or manual driving (http://<laptop-ip>:8765)
 python -m race.drive_sim --track mat           # drives 60 s in the simulator -> runs/<time>_sim_mat/
 python -m race.run --video clip.mp4            # yellow line + Wheel/Speed on a real video -> runs/<time>/
 python -m scripts.drive_real --seconds 60      # the real car (first read docs/07-real-car.md)

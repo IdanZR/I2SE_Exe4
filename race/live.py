@@ -23,18 +23,20 @@ from .overlay import draw_overlay
 
 class LiveDriver:
     def __init__(self, get_frame, car: CarInterface, cfg_path="configs/config.yaml", fps=25.0, size=(640, 360),
-                 out_root="runs", name=None, safety: SafetyConfig | None = None, on_close=None, paced=True):
+                 out_root="runs", name=None, safety: SafetyConfig | None = None, on_close=None, paced=True, manual=None):
         """get_frame() -> (frame or None, age_s); the same frame object is never processed twice.
-        paced: wait 1/fps between frames (simulator). A real camera sets the pace itself: paced=False."""
+        paced: wait 1/fps between frames (simulator). A real camera sets the pace itself: paced=False.
+        manual: a ManualControl; its commands drive the car and the detected line is only shown."""
         self.get_frame, self.car, self.fps, self.size = get_frame, car, float(fps), size
         self.cfg_path, self.out_root, self.name = cfg_path, out_root, name
         self.safety = safety or load_safety(cfg_path)
-        self.on_close, self.paced = on_close, paced
+        self.on_close, self.paced, self.manual = on_close, paced, manual
         self._stop = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
         self.state = {"status": "idle", "wheel": 50.0, "speed": 0.0, "frames": 0, "seconds": 0.0, "dir": None,
-                      "lane_found": False, "process_ms": 0.0, "not_saved": 0, "error": None}
+                      "lane_found": False, "process_ms": 0.0, "not_saved": 0, "error": None,
+                      "mode": "manual" if manual else "auto"}
         self._jpeg = None
 
     def start(self):
@@ -94,7 +96,7 @@ class LiveDriver:
         log = saver = None
         jobs = queue.Queue(maxsize=100)              # about 4 seconds of video
         try:
-            driver = Driver(self.cfg_path, self.fps)
+            driver = Driver(self.cfg_path, self.fps, replay=self.manual is not None)
             log = RunLogger(self.out_root, self.fps, self.size, self.name)
             self._set(dir=str(log.dir))
             saver = threading.Thread(target=self._save_loop, args=(jobs, log), daemon=True)
@@ -114,13 +116,16 @@ class LiveDriver:
                     time.sleep(hb)
                     continue
                 if frame is last_frame:              # nothing new yet: only keep the car's heartbeat alive
-                    if now - last_sent > hb:
-                        self.car.send(self.car.last.wheel, self.car.last.speed)
+                    wheel, speed = self.manual.get() if self.manual else (self.car.last.wheel, self.car.last.speed)
+                    if now - last_sent > hb or speed < self.car.last.speed:      # letting go of the gas never waits
+                        self.car.send(wheel, speed)
                         last_sent = now
                     time.sleep(0.002)
                     continue
                 last_frame = frame
                 lane, wheel, speed = driver.step(frame)
+                if self.manual:
+                    wheel, speed = self.manual.get()
                 sent = self.car.send(wheel, speed)   # first drive, then draw and save
                 last_sent = time.monotonic()
                 t_first = now if t_first is None else t_first

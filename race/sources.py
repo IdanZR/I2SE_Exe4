@@ -11,7 +11,10 @@ class VideoSource:
     """A video file, a camera index (0, 1, ...) or a stream URL. Yields BGR frames."""
 
     def __init__(self, source, default_fps=25.0):
-        self.cap = cv2.VideoCapture(int(source) if str(source).isdigit() else str(source))
+        if "://" in str(source):               # a stream: give up after 8 s instead of 30 s if nobody answers
+            self.cap = cv2.VideoCapture(str(source), cv2.CAP_FFMPEG, [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 8000])
+        else:
+            self.cap = cv2.VideoCapture(int(source) if str(source).isdigit() else str(source))
         if not self.cap.isOpened():
             raise IOError(f"cannot open video source: {source}")
         fps = self.cap.get(cv2.CAP_PROP_FPS)

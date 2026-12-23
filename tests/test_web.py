@@ -29,3 +29,36 @@ def test_cross_site_post_is_refused_and_bad_source_rejected(tmp_path):
     c = create_app().test_client()
     assert c.post("/api/stop", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     assert c.post("/api/start", json={"source": "nope"}).status_code == 400
+
+
+def test_manual_drive_moves_the_simulator_and_stops_when_the_page_is_silent(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = create_app()
+    c = app.test_client()
+    key = c.post("/api/start", json={"source": "sim:oval", "mode": "manual"}).get_json()["key"]
+    status = lambda: c.get("/api/status").get_json()
+    try:
+        assert c.post("/api/drive", json={"key": "wrong", "wheel": 50, "speed": 40, "seq": 1}).status_code == 409
+        assert c.post("/api/drive", json={"key": key, "wheel": "x", "speed": 40, "seq": 1}).status_code == 400
+        seq = iter(range(1, 10000))
+
+        def gas():
+            assert c.post("/api/drive", json={"key": key, "wheel": 70, "speed": 40, "seq": next(seq)}).status_code == 200
+            return status()["speed"] == 40 and status()["wheel"] == 70
+        wait_for(gas)
+        assert status()["mode"] == "manual"
+        wait_for(lambda: status()["speed"] == 0 and status()["wheel"] == 50, 3)      # no more messages: the car stops
+        assert status()["status"] == "running"
+    finally:
+        c.post("/api/stop")
+        app.config["runner"].driver.join(20)
+    assert c.post("/api/drive", json={"key": key, "wheel": 50, "speed": 40, "seq": 99999}).status_code == 409
+
+
+def test_late_manual_command_cannot_undo_a_release():
+    from race.manual import ManualControl
+    m = ManualControl()
+    m.set(50, 40, 1)
+    m.set(50, 0, 3)
+    m.set(50, 40, 2)                                   # overtaken on the way
+    assert m.get() == (50, 0)

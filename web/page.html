@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amazing Race</title>
+<style>
+/* No web fonts or libraries: the laptop has no internet while it is on the car's WiFi. */
+:root{color-scheme:dark;--road:#171a24;--panel:#212634;--field:#2c3243;--line:#3b4359;--ink:#f3f4f7;--soft:#a9b1c4;--yellow:#ffe11a;--red:#e5342b;--redink:#ff9a93}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--road);color:var(--ink);font:16px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+/* red-white curb along the top, like the track */
+body::before{content:"";display:block;height:8px;background:repeating-linear-gradient(90deg,var(--red) 0 36px,#fff 36px 72px)}
+header{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:16px 24px}
+h1{font-size:26px;line-height:1.1;font-weight:700;letter-spacing:-.01em;margin:0}
+#status{display:flex;align-items:center;gap:8px;font-weight:600;text-align:right}
+#status::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:var(--soft)}
+#status[data-s=run]::before{background:var(--yellow)}
+#status[data-s=bad]{color:var(--redink)}#status[data-s=bad]::before{background:var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding:0 24px 24px;max-width:1500px;margin:auto;align-items:start}
+#view{position:relative;aspect-ratio:16/9;background:#0c0e14;border-radius:10px;overflow:hidden}
+#view img{width:100%;height:100%;object-fit:contain;display:block}
+#view img:not([src]){visibility:hidden}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--soft);padding:20px}
+#empty b{color:var(--ink);font-size:20px}
+.stats{display:grid;grid-template-columns:2fr 2fr repeat(3,1fr);gap:20px;padding:16px 4px 0;margin:0}
+.stats dt{color:var(--soft);font-size:14px}
+.stats dd{margin:0;font-size:28px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:8px;border-radius:4px;background:var(--field);margin-top:6px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--yellow)}
+#wbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}
+aside,#pad{background:var(--panel);border-radius:10px;padding:18px}
+aside{display:grid;gap:16px}
+fieldset{border:0;margin:0;padding:0}
+legend,label>span{display:block;font-size:14px;color:var(--soft);margin-bottom:6px;padding:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--field);border-radius:8px;padding:4px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:grid;place-items:center;min-height:44px;border-radius:6px;font-weight:600;cursor:pointer}
+.seg input:checked+label{background:var(--ink);color:var(--road)}
+.seg input:disabled+label{cursor:default}.seg input:disabled:not(:checked)+label{opacity:.4}
+.seg input:focus-visible+label{outline:3px solid var(--yellow);outline-offset:2px}
+select,input[type=text],input[type=number]{width:100%;min-height:46px;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 12px}
+input::placeholder{color:var(--soft)}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--yellow)}
+:disabled{opacity:.55}
+button{font:inherit;font-weight:700;color:var(--ink);border:0;border-radius:8px;min-height:54px;cursor:pointer;touch-action:manipulation}
+:is(button,select,input,summary):focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.go{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#start{background:var(--yellow);color:#171a24}
+#stop{background:var(--red);color:#fff}
+#start:disabled{background:var(--field);color:var(--ink)}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;min-height:32px;font-weight:600}
+details label{display:block;margin-top:12px}
+.note{margin:0;font-size:14px;color:var(--soft)}
+#err{margin:0;color:var(--redink);font-weight:600;overflow-wrap:anywhere}
+#pad{margin-top:18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:center}
+#pad.off .keys{opacity:.4}
+.keys{display:grid;grid-template-columns:76px 76px;gap:8px}
+.keys button{height:76px;background:var(--field);border:1px solid var(--line);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-size:15px;line-height:1.2;padding:4px}
+.keys button b{display:block;font-size:24px}
+.keys button.on{background:var(--yellow);border-color:var(--yellow);color:#171a24}
+kbd{font:inherit;font-weight:700;color:var(--ink)}
+@media(max-width:900px){
+ main{grid-template-columns:minmax(0,1fr);padding:0 16px 100px;gap:16px}
+ header{padding:14px 16px}
+ .go{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--road);border-top:1px solid var(--line)}
+}
+@media(max-width:600px){
+ h1{font-size:21px}
+ .stats{grid-template-columns:repeat(6,1fr);gap:12px}
+ .stats div:nth-child(-n+2){grid-column:span 3}.stats div:nth-child(n+3){grid-column:span 2}
+ .stats dd{font-size:23px}
+ #pad{grid-template-columns:1fr 1fr;gap:14px;padding:14px}
+ #pad .mid{grid-column:1/-1;grid-row:2}
+ .keys{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<header><h1>The Amazing Race</h1><div id="status" role="status">Ready</div></header>
+<main>
+ <section>
+  <div id="view"><img id="video" alt="Live camera picture with the detected center line"><div id="empty"><b>No picture yet</b>Choose a track and press Start.</div></div>
+  <dl class="stats">
+   <div><dt>Wheel</dt><dd id="wheel">50%</dd><div class="bar" id="wbar"><i id="wfill"></i></div></div>
+   <div><dt>Speed</dt><dd id="speed">0%</dd><div class="bar"><i id="sfill"></i></div></div>
+   <div><dt>Time</dt><dd id="time">0 s</dd></div>
+   <div><dt>Laps</dt><dd id="laps">–</dd></div>
+   <div><dt>Left the lane</dt><dd id="deps">–</dd></div>
+  </dl>
+  <div id="pad" class="off" hidden>
+   <div class="keys"><button type="button" data-k="left"><b>←</b>Left</button><button type="button" data-k="right"><b>→</b>Right</button></div>
+   <div class="mid">
+    <label for="limit"><span>Top speed: <kbd id="limitText">30%</kbd></span></label><input type="range" id="limit" min="10" max="100" step="5" value="30">
+    <p class="note">Keyboard: <kbd>← →</kbd> or <kbd>A D</kbd> steer, <kbd>↑</kbd> or <kbd>W</kbd> gas, <kbd>↓</kbd>, <kbd>S</kbd> or <kbd>Space</kbd> brake, <kbd>Esc</kbd> STOP. Let go of the gas and the car stops.</p>
+   </div>
+   <div class="keys"><button type="button" data-k="brake"><b>↓</b>Brake</button><button type="button" data-k="gas"><b>↑</b>Gas</button></div>
+  </div>
+ </section>
+ <aside>
+  <fieldset id="modes"><legend>Who drives?</legend><div class="seg">
+   <input type="radio" name="mode" id="auto" value="auto" checked><label for="auto">Autonomous</label>
+   <input type="radio" name="mode" id="manual" value="manual"><label for="manual">Manual</label></div></fieldset>
+  <label for="source"><span>Track or car</span><select id="source"></select></label>
+  <label for="seconds" id="secondsRow"><span>Run time in seconds</span><input type="number" id="seconds" min="1" max="600" value="60"></label>
+  <p class="note" id="realNote" hidden>The laptop must be on the car's WiFi. Put the car on the track before you press Start.</p>
+  <div class="go"><button type="button" id="start">Start</button><button type="button" id="stop">STOP</button></div>
+  <p id="err" role="alert" hidden></p>
+  <details id="adv" hidden><summary>Car settings</summary>
+   <label for="ip"><span>Car address</span><input type="text" id="ip" placeholder="from the config file"></label>
+   <label for="tmax"><span>Largest throttle byte</span><input type="text" id="tmax" placeholder="from the config file"></label></details>
+  <p class="note" id="saved" hidden></p>
+ </aside>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NAMES = {'sim:mat': 'Simulator: dark mat', 'sim:white': 'Simulator: white board', 'sim:mat_mirror': 'Simulator: dark mat, mirrored',
+  'sim:white_mirror': 'Simulator: white board, mirrored', 'sim:oval': 'Simulator: easy oval', 'real car': 'Real car'};
+const ACTIVE = ['running', 'stopping', 'video lost - stopped'];
+let active = false, connecting = false, shown = false, runMode = 'auto', key = sessionStorage.driveKey || null;
+
+const mode = () => document.querySelector('[name=mode]:checked').value;
+const post = (url, body, ms) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}),
+  signal: ms ? AbortSignal.timeout(ms) : undefined});
+function error(text) { $('err').textContent = text || ''; $('err').hidden = !text; }
+const driving = () => active && runMode === 'manual' && !!key;
+
+function layout() {
+  const m = active ? runMode : mode(), real = $('source').value === 'real car';
+  $('pad').hidden = m !== 'manual';
+  $('pad').classList.toggle('off', !driving());
+  $('secondsRow').hidden = m === 'manual';
+  $('adv').hidden = $('realNote').hidden = !real;
+  $('start').disabled = active || connecting;
+  $('start').textContent = connecting ? 'Connecting…' : 'Start';
+  for (const e of document.querySelectorAll('aside select, aside input')) e.disabled = active || connecting;
+}
+function showVideo() { $('video').src = '/stream.mjpg?' + Date.now(); $('empty').hidden = true; shown = true; }
+
+/* ---- start and stop ---- */
+$('start').onclick = async () => {
+  error(); release(); connecting = true; layout();
+  try {
+    const m = mode(), r = await (await post('/api/start', {source: $('source').value, mode: m, seconds: +$('seconds').value || 60,
+      ip: $('ip').value.trim(), throttle_max: $('tmax').value.trim()})).json();
+    if (r.error) error(r.error);
+    else { key = sessionStorage.driveKey = r.key; seq = 0; active = true; runMode = m; showVideo(); document.activeElement.blur(); }
+  } catch { error('The laptop program does not answer.'); }
+  connecting = false; layout();
+};
+async function stopRun() {
+  release();
+  try { await post('/api/stop'); } catch { error('STOP did not reach the laptop. Switch the car off.'); }
+}
+$('stop').onclick = stopRun;
+
+/* ---- manual driving: held keys and buttons -> Wheel, Speed ---- */
+const KEYS = {ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas',
+  ArrowDown: 'brake', KeyS: 'brake', Space: 'brake'};           // e.code: works with a Hebrew keyboard layout too
+const held = new Map();                                          // what is held -> action
+let wheel = 50, speed = 0, seq = 0, busy = false, again = false, fails = 0;
+
+const on = a => [...held.values()].includes(a);
+function press(id, action) { held.set(id, action); changed(); }
+function letGo(id) { if (held.delete(id)) changed(); }
+function release() { held.clear(); wheel = 50; speed = 0; paint(); if (driving()) send(); }
+function paint() { for (const b of document.querySelectorAll('[data-k]')) b.classList.toggle('on', on(b.dataset.k)); }
+function changed() { paint(); if (!on('gas') || on('brake')) speed = 0; if (driving()) send(); }
+
+async function send() {
+  if (busy) { again = true; return; }                            // one request at a time, always with the newest values
+  busy = true;
+  try {
+    const r = await post('/api/drive', {key, wheel, speed, seq: ++seq}, 300);
+    fails = 0;
+    if (r.status === 409) { key = null; layout(); }
+  } catch { if (++fails === 5) error('Connection is too slow. The car stops by itself.'); }
+  busy = false;
+  if (again) { again = false; send(); }
+}
+setInterval(() => {                                              // 20 times a second: move smoothly towards what is held
+  if (!driving()) return;
+  const target = 50 + 50 * (on('right') - on('left')), step = target === 50 ? 20 : 10;
+  wheel += Math.max(-step, Math.min(step, target - wheel));
+  speed = on('gas') && !on('brake') ? Math.min(+$('limit').value, speed + 5) : 0;
+  send();
+}, 50);
+
+const typing = e => e.target.matches('input:not([type=radio]):not([type=range]), select, textarea');
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' && active) { e.preventDefault(); stopRun(); return; }
+  if (!driving() || !KEYS[e.code] || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  if (!e.repeat) press(e.code, KEYS[e.code]);
+});
+addEventListener('keyup', e => { if (KEYS[e.code]) { if (driving()) e.preventDefault(); letGo(e.code); } });
+addEventListener('blur', release);
+document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+for (const b of document.querySelectorAll('[data-k]')) {
+  b.onpointerdown = e => { if (!driving()) return; e.preventDefault(); b.setPointerCapture(e.pointerId); press('p' + e.pointerId, b.dataset.k); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => letGo('p' + e.pointerId);
+  b.oncontextmenu = e => e.preventDefault();
+}
+$('limit').oninput = () => { $('limitText').textContent = $('limit').value + '%'; };
+
+/* ---- status ---- */
+const TEXT = {idle: 'Ready', stopping: 'Stopping', stopped: 'Stopped', finished: 'Finished', error: 'Stopped by an error',
+  'video lost - stopped': 'No picture: car stopped'};
+async function poll() {
+  try {
+    const s = await (await fetch('/api/status', {signal: AbortSignal.timeout(2000)})).json();
+    active = ACTIVE.includes(s.status); if (active) runMode = s.mode;
+    if (active && !shown) showVideo();
+    if (!active) { shown = false; if (held.size) release(); }
+    const w = Math.round(s.wheel), v = Math.round(s.speed);
+    $('wheel').textContent = w + '%'; $('speed').textContent = v + '%';
+    $('wfill').style.left = Math.min(w, 50) + '%'; $('wfill').style.width = Math.abs(w - 50) + '%'; $('sfill').style.width = v + '%';
+    $('time').textContent = Math.floor(s.seconds) + ' s';
+    $('laps').textContent = s.laps ?? '–'; $('deps').textContent = s.departures ?? '–';
+    const lost = s.status === 'running' && s.mode === 'auto' && s.frames > 0 && !s.lane_found;
+    $('status').textContent = lost ? 'Line not visible' : s.status === 'running' ? (s.mode === 'manual' ? 'You are driving' : 'Driving by itself') : TEXT[s.status] || s.status;
+    $('status').dataset.s = lost || ['error', 'video lost - stopped'].includes(s.status) ? 'bad' : active ? 'run' : '';
+    if (active && runMode === 'manual' && !key) $('status').textContent = 'Driven from another page';
+    if (s.error) error(s.error);
+    $('saved').hidden = !s.dir; $('saved').textContent = s.dir ? (active ? 'Recording to ' : 'Saved in ') + s.dir : '';
+  } catch { $('status').textContent = 'No connection to the laptop'; $('status').dataset.s = 'bad'; }
+  layout();
+  setTimeout(poll, 250);
+}
+for (const e of document.querySelectorAll('[name=mode], #source')) e.onchange = layout;
+fetch('/api/sources').then(r => r.json()).then(list => { $('source').replaceChildren(...list.map(x => new Option(NAMES[x] || x, x))); layout(); });
+poll();
+}
+</script>
+</body>
+</html>

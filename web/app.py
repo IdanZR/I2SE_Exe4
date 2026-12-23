@@ -1,53 +1,26 @@
 """Phone-friendly control page (FR-9):  python -m web.app [--port 8765] [--host 0.0.0.0]
 
-Start / Stop a run, watch the live overlay, read Wheel and Speed. Sources: the simulator (any track) or the real car
+Autonomous or manual driving (keyboard or touch), live overlay, Wheel and Speed. The page itself is web/page.html. Sources: the simulator (any track) or the real car
 (its RTSP camera + UDP control). Stop, a lost camera and the 60 s limit all set Speed to 0.
 """
 import argparse
+import secrets
+import threading
 import time
+from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request
 
 from race.car import UdpCar, SimCar
 from race.config import load_car, load_run, load_safety
 from race.live import LiveDriver
+from race.manual import ManualControl
 from race.sources import LatestFrame
 from sim import FpvSim, TRACKS
 from sim.config import load_sim_config
 
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Amazing Race</title>
-<style>
- body{margin:0;font-family:system-ui,sans-serif;background:#111;color:#eee}
- main{max-width:720px;margin:auto;padding:12px}
- img{width:100%;background:#000;border-radius:8px;min-height:120px}
- .row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
- select,input,button{font-size:18px;padding:12px;border-radius:8px;border:0}
- select,input{flex:1;min-width:120px}
- button{flex:1;font-weight:700}
- #go{background:#2e9e4f;color:#fff} #stop{background:#d33;color:#fff}
- .big{display:flex;gap:8px} .big div{flex:1;background:#222;border-radius:8px;padding:10px;text-align:center}
- .big b{display:block;font-size:34px} #status{margin:8px 0;color:#9cf}
- #err{color:#f88}
-</style></head><body><main>
-<h2>The Amazing Race</h2>
-<img id="v" alt="live overlay">
-<div class="big"><div>Wheel<b id="w">-</b></div><div>Speed<b id="s">-</b></div><div>Time<b id="t">-</b></div></div>
-<div id="status">idle</div><div id="err"></div>
-<div class="row"><select id="src"></select><input id="ip" placeholder="car IP (from config)"></div>
-<div class="row"><input id="tmax" placeholder="max throttle (from config)" title="throttle byte for Speed 100%, e.g. 0x8A"><input id="secs" type="number" value="60" title="seconds"></div>
-<div class="row"><button id="go">Start</button><button id="stop">STOP</button></div>
-<script>
-const $=id=>document.getElementById(id);
-fetch('/api/sources').then(r=>r.json()).then(l=>{$('src').innerHTML=l.map(x=>`<option>${x}</option>`).join('')});
-async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json()}
-$('go').onclick=async()=>{const r=await post('/api/start',{source:$('src').value,ip:$('ip').value,throttle_max:$('tmax').value,seconds:+$('secs').value});$('err').textContent=r.error||'';$('v').src='/stream.mjpg?'+Date.now()};
-$('stop').onclick=()=>post('/api/stop');
-setInterval(async()=>{const s=await (await fetch('/api/status')).json();
- $('w').textContent=s.wheel.toFixed(0)+'%';$('s').textContent=s.speed.toFixed(0)+'%';$('t').textContent=s.seconds.toFixed(0)+'s';
- $('status').textContent=s.status+(s.dir?'  ('+s.dir+')':'');if(s.error)$('err').textContent=s.error},400);
-</script></main></body></html>"""
+PAGE = Path(__file__).with_name("page.html")
+MANUAL_LIMIT_S = 600.0
 
 
 class Runner:
@@ -55,44 +28,72 @@ class Runner:
 
     def __init__(self, cfg_path):
         self.cfg_path = cfg_path
-        self.driver = None
+        self.driver = self.car = self.manual = self.key = None
+        self._starting = threading.Lock()
+        self._stops = 0
 
-    def start(self, source, ip=None, throttle_max=None, seconds=60.0):
-        if self.driver and self.driver.running:
-            raise RuntimeError("a run is already active - press STOP first")
-        safety = load_safety(self.cfg_path)
-        safety.max_run_s = float(seconds)
-        if source.startswith("sim:"):
-            track = source[4:]
-            if track not in TRACKS:
-                raise ValueError(f"unknown track {track}")
-            cfg = load_sim_config(self.cfg_path)
-            car = SimCar(FpvSim(track, cfg, seed=0))
-            car.open()
-            self.driver = LiveDriver(lambda: (car.frame, 0.0), car, self.cfg_path, cfg.fps, (cfg.width, cfg.height),
-                                     name=time.strftime("%Y%m%d_%H%M%S") + f"_web_{track}", safety=safety)
-        elif source == "real car":
-            cc = load_car(self.cfg_path)
-            ip = ip or cc.ip
-            cam = LatestFrame(f"rtsp://{ip}/live/ch00_1", load_run(self.cfg_path).fps)
-            car = UdpCar(ip, cc.port, throttle_start=cc.throttle_start,
-                         throttle_max=int(str(throttle_max), 0) if throttle_max else cc.throttle_max)
-            self.driver = LiveDriver(cam.get, car, self.cfg_path, cam.fps, cam.size,
-                                     name=time.strftime("%Y%m%d_%H%M%S") + "_web_realcar", safety=safety,
-                                     on_close=cam.close, paced=False)
-        else:
-            raise ValueError(f"unknown source {source}")
-        self.driver.start()
+    def start(self, source, ip=None, throttle_max=None, seconds=60.0, mode="auto"):
+        """-> key: only the page that started a manual run may drive it."""
+        if mode not in ("auto", "manual"):
+            raise ValueError(f"unknown mode {mode}")
+        if not self._starting.acquire(blocking=False):
+            raise RuntimeError("already starting")
+        try:
+            if self.driver and self.driver.running:
+                raise RuntimeError("a run is already active - press STOP first")
+            stops = self._stops
+            safety = load_safety(self.cfg_path)
+            safety.max_run_s = MANUAL_LIMIT_S if mode == "manual" else min(600.0, max(1.0, float(seconds)))
+            manual = ManualControl() if mode == "manual" else None
+            name = time.strftime("%Y%m%d_%H%M%S") + ("_manual_" if manual else "_web_")
+            if source.startswith("sim:"):
+                track = source[4:]
+                if track not in TRACKS:
+                    raise ValueError(f"unknown track {track}")
+                cfg = load_sim_config(self.cfg_path)
+                car = SimCar(FpvSim(track, cfg, seed=0))
+                car.open()
+                driver = LiveDriver(lambda: (car.frame, 0.0), car, self.cfg_path, cfg.fps, (cfg.width, cfg.height),
+                                    name=name + track, safety=safety, manual=manual)
+            elif source == "real car":
+                cc = load_car(self.cfg_path)
+                ip = ip or cc.ip
+                top = int(str(throttle_max), 0) if throttle_max else cc.throttle_max
+                try:
+                    cam = LatestFrame(f"rtsp://{ip}/live/ch00_1", load_run(self.cfg_path).fps)
+                except IOError:
+                    raise RuntimeError(f"No camera picture from {ip}. Is the car on, and is the laptop on the car's WiFi?") from None
+                if self._stops != stops:                     # STOP was pressed while the camera was connecting
+                    cam.close()
+                    raise RuntimeError("stopped before the start")
+                car = UdpCar(ip, cc.port, throttle_start=cc.throttle_start, throttle_max=top)
+                driver = LiveDriver(cam.get, car, self.cfg_path, cam.fps, cam.size, name=name + "realcar", safety=safety,
+                                    on_close=cam.close, paced=False, manual=manual)
+            else:
+                raise ValueError(f"unknown source {source}")
+            self.driver, self.car, self.manual, self.key = driver, car, manual, secrets.token_hex(8)
+            driver.start()
+            return self.key
+        finally:
+            self._starting.release()
+
+    def drive(self, key, wheel, speed, seq):
+        if not (self.manual and self.driver.running and key == self.key):
+            raise RuntimeError("no manual run of this page is active")
+        self.manual.set(wheel, speed, seq)
 
     def stop(self):
+        self._stops += 1
         if self.driver:
             self.driver.stop()
 
     def snapshot(self):
         if not self.driver:
-            return {"status": "idle", "wheel": 50.0, "speed": 0.0, "frames": 0, "seconds": 0.0, "dir": None,
-                    "lane_found": False, "error": None}, None
-        return self.driver.snapshot()
+            return {"status": "idle", "mode": "auto", "wheel": 50.0, "speed": 0.0, "frames": 0, "seconds": 0.0, "dir": None,
+                    "lane_found": False, "process_ms": 0.0, "error": None, "laps": None, "departures": None}, None
+        st, jpg = self.driver.snapshot()
+        info = getattr(self.car, "info", None) or {}         # only the simulator knows laps and departures
+        return {**st, "laps": info.get("laps"), "departures": info.get("departures")}, jpg
 
 
 def create_app(cfg_path="configs/config.yaml", runner=None):
@@ -107,7 +108,7 @@ def create_app(cfg_path="configs/config.yaml", runner=None):
 
     @app.get("/")
     def index():
-        return PAGE
+        return Response(PAGE.read_text(encoding="utf-8"), mimetype="text/html")
 
     @app.get("/api/sources")
     def sources():
@@ -117,9 +118,20 @@ def create_app(cfg_path="configs/config.yaml", runner=None):
     def start():
         b = request.get_json(silent=True) or {}
         try:
-            run.start(b.get("source", "sim:mat"), b.get("ip"), b.get("throttle_max"), b.get("seconds", 60))
+            key = run.start(b.get("source", "sim:mat"), b.get("ip"), b.get("throttle_max"), b.get("seconds", 60), b.get("mode", "auto"))
         except Exception as e:
-            return jsonify(error=f"{type(e).__name__}: {e}"), 400
+            return jsonify(error=str(e) or type(e).__name__), 400
+        return jsonify(ok=True, key=key)
+
+    @app.post("/api/drive")
+    def drive():
+        b = request.get_json(silent=True) or {}
+        try:
+            run.drive(b.get("key"), b["wheel"], b["speed"], b["seq"])
+        except RuntimeError as e:
+            return jsonify(error=str(e)), 409
+        except (KeyError, TypeError, ValueError):
+            return jsonify(error="wheel, speed and seq must be numbers"), 400
         return jsonify(ok=True)
 
     @app.post("/api/stop")
