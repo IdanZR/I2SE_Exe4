@@ -94,10 +94,10 @@ kbd{font:inherit;font-weight:700;color:var(--ink)}
   <div id="pad" class="off" hidden>
    <div class="keys"><button type="button" data-k="left"><b>←</b>Left</button><button type="button" data-k="right"><b>→</b>Right</button></div>
    <div class="mid">
-    <label for="limit"><span>Top speed: <kbd id="limitText">30%</kbd></span></label><input type="range" id="limit" min="10" max="100" step="5" value="30">
-    <p class="note">Keyboard: <kbd>← →</kbd> or <kbd>A D</kbd> steer, <kbd>↑</kbd> or <kbd>W</kbd> gas, <kbd>↓</kbd>, <kbd>S</kbd> or <kbd>Space</kbd> brake, <kbd>Esc</kbd> STOP. Let go of the gas and the car stops.</p>
+    <label for="limit"><span>Top speed: <kbd id="limitText">20%</kbd><span id="motor"></span></span></label><input type="range" id="limit" min="5" max="100" step="5" value="20">
+    <p class="note">Keyboard: <kbd>← →</kbd> or <kbd>A D</kbd> steer, <kbd>↑</kbd> or <kbd>W</kbd> gas, <kbd>↓</kbd> or <kbd>S</kbd> reverse, <kbd>Space</kbd> brake, <kbd>Esc</kbd> STOP. Let go and the car stops.</p>
    </div>
-   <div class="keys"><button type="button" data-k="brake"><b>↓</b>Brake</button><button type="button" data-k="gas"><b>↑</b>Gas</button></div>
+   <div class="keys"><button type="button" data-k="reverse"><b>↓</b>Reverse</button><button type="button" data-k="gas"><b>↑</b>Gas</button></div>
   </div>
  </section>
  <aside>
@@ -160,16 +160,17 @@ $('stop').onclick = stopRun;
 
 /* ---- manual driving: held keys and buttons -> Wheel, Speed ---- */
 const KEYS = {ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas',
-  ArrowDown: 'brake', KeyS: 'brake', Space: 'brake'};           // e.code: works with a Hebrew keyboard layout too
+  ArrowDown: 'reverse', KeyS: 'reverse', Space: 'brake'};           // e.code: works with a Hebrew keyboard layout too
 const held = new Map();                                          // what is held -> action
 let wheel = 50, speed = 0, seq = 0, busy = false, again = false, fails = 0;
 
 const on = a => [...held.values()].includes(a);
+const direction = () => on('brake') ? 0 : on('gas') - on('reverse');          // 1 forward, -1 backward, 0 stop
 function press(id, action) { held.set(id, action); changed(); }
 function letGo(id) { if (held.delete(id)) changed(); }
 function release() { held.clear(); wheel = 50; speed = 0; paint(); if (driving()) send(); }
 function paint() { for (const b of document.querySelectorAll('[data-k]')) b.classList.toggle('on', on(b.dataset.k)); }
-function changed() { paint(); if (!on('gas') || on('brake')) speed = 0; if (driving()) send(); }
+function changed() { paint(); if (!direction() || speed * direction() < 0) speed = 0; if (driving()) send(); }
 
 async function send() {
   if (busy) { again = true; return; }                            // one request at a time, always with the newest values
@@ -186,7 +187,7 @@ setInterval(() => {                                              // 20 times a s
   if (!driving()) return;
   const target = 50 + 50 * (on('right') - on('left')), step = target === 50 ? 20 : 10;
   wheel += Math.max(-step, Math.min(step, target - wheel));
-  speed = on('gas') && !on('brake') ? Math.min(+$('limit').value, speed + 5) : 0;
+  speed = direction() * Math.min(+$('limit').value, Math.abs(speed) + 5);
   send();
 }, 50);
 
@@ -218,7 +219,8 @@ async function poll() {
     if (!active) { shown = false; if (held.size) release(); }
     const w = Math.round(s.wheel), v = Math.round(s.speed);
     $('wheel').textContent = w + '%'; $('speed').textContent = v + '%';
-    $('wfill').style.left = Math.min(w, 50) + '%'; $('wfill').style.width = Math.abs(w - 50) + '%'; $('sfill').style.width = v + '%';
+    $('wfill').style.left = Math.min(w, 50) + '%'; $('wfill').style.width = Math.abs(w - 50) + '%'; $('sfill').style.width = Math.abs(v) + '%';
+    $('motor').textContent = active && s.throttle ? ' (motor value now ' + s.throttle + ')' : '';
     $('time').textContent = Math.floor(s.seconds) + ' s';
     $('laps').textContent = s.laps ?? '–'; $('deps').textContent = s.departures ?? '–';
     const lost = s.status === 'running' && s.mode === 'auto' && s.frames > 0 && !s.lane_found;

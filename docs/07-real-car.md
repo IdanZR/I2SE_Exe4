@@ -21,6 +21,7 @@ Wrong values cost speed, and very wrong values make the car leave the lane. This
 | 2. Wheels in the air: do they turn left at Wheel 0, right at 100? | `python -m scripts.car_check steer` | - |
 | 3. On the floor: at which printed byte does the car start to move? | `python -m scripts.car_check speed --max-speed 100` | `car.throttle_start` |
 | 4. Too slow at 100? Raise in small steps (`0x8E`, `0x92`, ...) and repeat step 3 | `--throttle-max 0x8E` | `car.throttle_max` |
+| or: find both values while driving by hand: the web page shows the motor value | `python -m web.app`, **Manual** | `car.throttle_start`, `car.throttle_max` |
 | 5. Real speed * | `python -m scripts.car_check distance` | `control.full_speed`, `sim.max_speed_mps` |
 | 6. Real steering * | `python -m scripts.car_check circle` | `control.full_steer_deg`, `sim.max_steer_deg` |
 | 7. Real delay * | `python -m scripts.latency drive` | `control.delay_s`, `sim.cmd_delay_frames` |

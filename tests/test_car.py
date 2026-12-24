@@ -2,7 +2,8 @@ import math
 
 import pytest
 
-from race.car import CarInterface, NullCar, RecordingCar, SimCar, make_car, register_car
+from race.car import CarInterface, Command, NullCar, RecordingCar, SimCar, make_car, register_car
+from race.car.udp import build_packet
 from sim import FpvSim
 
 
@@ -100,3 +101,11 @@ def test_udp_car_sends_to_address_and_stops_on_close():
         car.send(100, 100)
     assert s.sent[0][1] == ("1.2.3.4", 99) and s.sent[0][0][9] == 0xC0
     assert s.sent[-1][0][10] == 0x80 and s.sent[-1][0][9] == 0x80 and s.closed
+
+
+def test_reverse_mirrors_the_throttle_and_is_off_by_default():
+    fwd, back = build_packet(50, 50, throttle_max=0xC0), build_packet(50, 50, throttle_max=0xC0, reverse=True)
+    assert (fwd[10], back[10]) == (0xA0, 0x60) and back[14] == back[9] ^ back[10] ^ back[11]
+    assert build_packet(50, 0, reverse=True)[10] == 0x80
+    assert build_packet(50, 100, throttle_max=0xFF, reverse=True)[10] == 0x01
+    assert Command.make(50, -30).speed == 0 and not Command.make(50, 0, True).reverse

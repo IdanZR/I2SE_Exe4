@@ -60,6 +60,7 @@ class CarConfig:
     port: int = 23458
     throttle_start: int = 0x80       # throttle byte of the slowest speed that really moves the car (find it: car_check speed)
     throttle_max: int = 0x8A         # throttle byte for Speed 100 %. Raise it step by step
+    manual_throttle_max: int = 0xC0  # the same for manual driving on the web page (0x8A is very slow)
 
 
 @dataclass

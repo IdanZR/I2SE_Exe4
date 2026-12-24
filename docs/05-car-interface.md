@@ -43,21 +43,23 @@ car = make_car("http", url="http://192.168.4.1/drive")
 | Byte | Meaning |
 |---|---|
 | 9 | steering: Wheel 0 / 50 / 100 = 0x40 / 0x80 / 0xC0 |
-| 10 | throttle: 0x80 = stop, Speed 0+..100 = `car.throttle_start` .. `car.throttle_max` |
+| 10 | throttle: 0x80 = stop, Speed 0+..100 = `car.throttle_start` .. `car.throttle_max`; below 0x80 = backwards (manual driving only) |
 | 14 | check byte: byte 9 XOR byte 10 XOR byte 11 |
 
 ## Manual driving from the web page
 
-`python -m web.app`, choose **Manual**, then Start. Arrow keys or `WASD` drive, `Space` brakes, `Esc` is STOP; a phone gets touch buttons.
+`python -m web.app`, choose **Manual**, then Start. Arrow keys or `WASD` drive (`S` = reverse), `Space` brakes,
+`Esc` is STOP; a phone gets touch buttons. In the CSV of a manual run a negative speed means backwards.
 It is meant for testing the car and bringing it back to the track. Races use **Autonomous**: no human in the loop.
 
 - The page sends Wheel and Speed 20 times a second. If the laptop hears nothing for 0.4 s, it sends stop.
+- Here Speed 100 % is `car.manual_throttle_max` (0xC0), much more than in autonomous driving. Start low. The page shows the motor value being sent.
 - Letting go of the gas, switching to another window or losing the camera picture also stops the car.
 - Only the page that pressed Start can drive. Any page can press STOP.
 - Manual runs are saved in `runs/<time>_manual_<track>/`, so they are not mixed up with autonomous runs. They end after 10 minutes.
 
 ## Throttle safety
 
-The only throttle value known to be safe is 0x8A (gentle forward), so `throttle_max` starts there. Small values may not
+Autonomous driving starts with `throttle_max` = 0x8A (on our car: works, but very slow). Small values may not
 move the motor at all; `throttle_start` is the smallest one that does. The steering direction follows the course's reference
 script and still has to be confirmed on the car. All measuring steps: [07-real-car.md](07-real-car.md).

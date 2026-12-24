@@ -15,4 +15,4 @@ class SimCar(CarInterface):
         self.info = self.sim.info()
 
     def _transmit(self, cmd: Command):
-        self.frame, self.info = self.sim.step(cmd.wheel, cmd.speed)
+        self.frame, self.info = self.sim.step(cmd.wheel, cmd.speed, cmd.reverse)

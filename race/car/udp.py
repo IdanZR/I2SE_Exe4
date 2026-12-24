@@ -2,8 +2,8 @@
 
 Byte 9 = steering, byte 10 = throttle, byte 14 = XOR of bytes 9, 10, 11. 0x80 is centered / stopped.
 Steering 0x40..0xC0 is full left..full right ('A' lowers it, 'D' raises it in the reference script).
-The reference script only ever used throttle 0x8A as 'gentle forward', so `throttle_max` (the byte for Speed 100 %)
-is deliberately conservative and MUST be raised step by step while testing on the real car.
+Throttle above 0x80 drives forward, below 0x80 backward. The reference script used 0x8A and 0x76, both "gentle"; on our car
+that is very slow. `throttle_max` (the byte for Speed 100 %) must be raised step by step while testing.
 Small throttle values may not move the motor at all. `throttle_start` is the byte for the slowest speed that does.
 """
 import socket
@@ -15,12 +15,14 @@ STEERING, THROTTLE, CHECKSUM = 9, 10, 14
 CENTER = 0x80
 
 
-def build_packet(wheel: float, speed: float, steer_min=0x40, steer_max=0xC0, throttle_max=0x8A, throttle_start=CENTER) -> bytes:
+def build_packet(wheel: float, speed: float, steer_min=0x40, steer_max=0xC0, throttle_max=0x8A, throttle_start=CENTER, reverse=False) -> bytes:
     """Wheel/Speed in % -> packet. wheel 0/50/100 -> steer_min/0x80/steer_max, speed 0 -> 0x80,
-    speed 0+..100 -> throttle_start..throttle_max."""
+    speed 0+..100 -> throttle_start..throttle_max. reverse mirrors the throttle to the other side of 0x80."""
     w = min(100.0, max(0.0, wheel)) / 100.0
     steer = round(steer_min + (steer_max - steer_min) * w) if abs(w - 0.5) > 1e-9 else CENTER
     thr = round(throttle_start + (throttle_max - throttle_start) * min(100.0, speed) / 100.0) if speed > 0 else CENTER
+    if reverse:
+        thr = max(0, 2 * CENTER - thr)
     p = bytearray(BASE_PACKET)
     p[STEERING], p[THROTTLE] = steer, thr
     p[CHECKSUM] = p[9] ^ p[10] ^ p[11]
@@ -42,7 +44,7 @@ class UdpCar(CarInterface):
         self.sock = self.sock or socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def _transmit(self, cmd: Command):
-        self.sock.sendto(build_packet(cmd.wheel, cmd.speed, **self.kw), self.addr)
+        self.sock.sendto(build_packet(cmd.wheel, cmd.speed, reverse=cmd.reverse, **self.kw), self.addr)
 
     def _close(self):
         for _ in range(9):                                   # UDP may drop packets: repeat the stop (close sent one)

@@ -62,3 +62,19 @@ def test_late_manual_command_cannot_undo_a_release():
     m.set(50, 0, 3)
     m.set(50, 40, 2)                                   # overtaken on the way
     assert m.get() == (50, 0)
+
+
+def test_manual_reverse_drives_the_simulator_backwards(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = create_app()
+    c, run = app.test_client(), app.config["runner"]
+    key = c.post("/api/start", json={"source": "sim:oval", "mode": "manual"}).get_json()["key"]
+    seq = iter(range(1, 10000))
+    try:
+        def back():
+            c.post("/api/drive", json={"key": key, "wheel": 50, "speed": -40, "seq": next(seq)})
+            return run.car.sim.v < -0.05 and c.get("/api/status").get_json()["speed"] == -40
+        wait_for(back)
+    finally:
+        c.post("/api/stop")
+        run.driver.join(20)

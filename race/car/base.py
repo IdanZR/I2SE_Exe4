@@ -5,7 +5,8 @@ lives behind it, so swapping the car never touches vision or control.
 
 Units, fixed by the assignment:
     wheel  0-100 %   50 = straight, <50 = left, >50 = right
-    speed  0-100 %   0 = stop, 100 = full throttle (no reverse)
+    speed  0-100 %   0 = stop, 100 = full throttle
+The autonomous driver never drives backwards. `reverse` exists only for manual driving.
 """
 from __future__ import annotations
 
@@ -21,15 +22,16 @@ SPEED_STOP = 0.0
 class Command:
     wheel: float = WHEEL_STRAIGHT
     speed: float = SPEED_STOP
+    reverse: bool = False
 
     @staticmethod
-    def make(wheel: float, speed: float) -> "Command":
+    def make(wheel: float, speed: float, reverse: bool = False) -> "Command":
         """Clamp to 0-100. A non-finite value is unsafe, so it becomes 'straight' / 'stop' instead of being sent."""
         w = float(wheel)
         s = float(speed)
         w = WHEEL_STRAIGHT if not math.isfinite(w) else min(100.0, max(0.0, w))
         s = SPEED_STOP if not math.isfinite(s) else min(100.0, max(0.0, s))
-        return Command(w, s)
+        return Command(w, s, bool(reverse) and s > 0)
 
 
 STOP = Command(WHEEL_STRAIGHT, SPEED_STOP)
@@ -49,12 +51,12 @@ class CarInterface(ABC):
             self._opened = True
         return self
 
-    def send(self, wheel: float, speed: float) -> Command:
+    def send(self, wheel: float, speed: float, reverse: bool = False) -> Command:
         """Validate, clamp and transmit one command. Returns what was actually sent."""
         if self._closed:
             raise RuntimeError("car is closed")
         self.open()
-        cmd = Command.make(wheel, speed)
+        cmd = Command.make(wheel, speed, reverse)
         self._transmit(cmd)
         self.last = cmd
         return cmd

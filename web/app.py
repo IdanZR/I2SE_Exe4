@@ -12,6 +12,7 @@ from pathlib import Path
 from flask import Flask, Response, abort, jsonify, request
 
 from race.car import UdpCar, SimCar
+from race.car.udp import THROTTLE, build_packet
 from race.config import load_car, load_run, load_safety
 from race.live import LiveDriver
 from race.manual import ManualControl
@@ -58,7 +59,9 @@ class Runner:
             elif source == "real car":
                 cc = load_car(self.cfg_path)
                 ip = ip or cc.ip
-                top = int(str(throttle_max), 0) if throttle_max else cc.throttle_max
+                top = int(str(throttle_max), 0) if throttle_max else (cc.manual_throttle_max if manual else cc.throttle_max)
+                if not 0x80 < top <= 0xFF:
+                    raise ValueError("The largest throttle byte must be between 0x81 and 0xFF.")
                 try:
                     cam = LatestFrame(f"rtsp://{ip}/live/ch00_1", load_run(self.cfg_path).fps)
                 except IOError:
@@ -77,6 +80,13 @@ class Runner:
         finally:
             self._starting.release()
 
+    def _throttle(self):
+        """The motor byte sent last to the real car: the number to put into the config."""
+        if not isinstance(self.car, UdpCar):
+            return None
+        c = self.car.last
+        return f"0x{build_packet(c.wheel, c.speed, reverse=c.reverse, **self.car.kw)[THROTTLE]:02X}"
+
     def drive(self, key, wheel, speed, seq):
         if not (self.manual and self.driver.running and key == self.key):
             raise RuntimeError("no manual run of this page is active")
@@ -90,10 +100,10 @@ class Runner:
     def snapshot(self):
         if not self.driver:
             return {"status": "idle", "mode": "auto", "wheel": 50.0, "speed": 0.0, "frames": 0, "seconds": 0.0, "dir": None,
-                    "lane_found": False, "process_ms": 0.0, "error": None, "laps": None, "departures": None}, None
+                    "lane_found": False, "process_ms": 0.0, "error": None, "laps": None, "departures": None, "throttle": None}, None
         st, jpg = self.driver.snapshot()
         info = getattr(self.car, "info", None) or {}         # only the simulator knows laps and departures
-        return {**st, "laps": info.get("laps"), "departures": info.get("departures")}, jpg
+        return {**st, "laps": info.get("laps"), "departures": info.get("departures"), "throttle": self._throttle()}, jpg
 
 
 def create_app(cfg_path="configs/config.yaml", runner=None):

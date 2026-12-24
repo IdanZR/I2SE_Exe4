@@ -117,8 +117,9 @@ class LiveDriver:
                     continue
                 if frame is last_frame:              # nothing new yet: only keep the car's heartbeat alive
                     wheel, speed = self.manual.get() if self.manual else (self.car.last.wheel, self.car.last.speed)
-                    if now - last_sent > hb or speed < self.car.last.speed:      # letting go of the gas never waits
-                        self.car.send(wheel, speed)
+                    back = speed < 0 if self.manual else self.car.last.reverse
+                    if now - last_sent > hb or abs(speed) < self.car.last.speed:      # letting go of the gas never waits
+                        self.car.send(wheel, abs(speed), back)
                         last_sent = now
                     time.sleep(0.002)
                     continue
@@ -126,16 +127,17 @@ class LiveDriver:
                 lane, wheel, speed = driver.step(frame)
                 if self.manual:
                     wheel, speed = self.manual.get()
-                sent = self.car.send(wheel, speed)   # first drive, then draw and save
+                sent = self.car.send(wheel, abs(speed), self.manual is not None and speed < 0)   # first drive, then draw and save
                 last_sent = time.monotonic()
+                signed = -sent.speed if sent.reverse else sent.speed
                 t_first = now if t_first is None else t_first
                 with self._lock:
-                    self.state.update(status="running", wheel=sent.wheel, speed=sent.speed, lane_found=bool(lane.found),
+                    self.state.update(status="running", wheel=sent.wheel, speed=signed, lane_found=bool(lane.found),
                                       frames=self.state["frames"] + 1, seconds=last_sent - t_start,
                                       process_ms=round(1000 * (last_sent - now), 1))
                 try:
                     t = None if self.paced else now - t_first
-                    jobs.put_nowait((t, frame, lane, sent.wheel, sent.speed))
+                    jobs.put_nowait((t, frame, lane, sent.wheel, signed))
                 except queue.Full:
                     self._set(not_saved=self.state["not_saved"] + 1)
                 if self.paced:

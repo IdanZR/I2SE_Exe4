@@ -38,7 +38,8 @@ class LatestFrame:
 
     def __init__(self, source, default_fps=25.0):
         self.src = VideoSource(source, default_fps)
-        self.fps, self.size = self.src.fps, self.src.size
+        # the car's camera reports 30 frames per second but sends 25, so for streams the config value counts
+        self.fps, self.size = default_fps if "://" in str(source) else self.src.fps, self.src.size
         self._lock = threading.Lock()
         self._frame, self._stamp, self._stop = None, None, False
         self._t = threading.Thread(target=self._run, daemon=True)

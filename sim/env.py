@@ -44,9 +44,9 @@ class FpvSim:
         self.departures = 0
         return self.render()
 
-    def step(self, wheel, speed):
+    def step(self, wheel, speed, reverse=False):
         cfg = self.cfg
-        self._pending.append((float(np.clip(wheel, 0, 100)), float(np.clip(speed, 0, 100))))
+        self._pending.append((float(np.clip(wheel, 0, 100)), float(np.clip(speed, 0, 100)) * (-1 if reverse else 1)))
         wheel, speed = self._pending.popleft()
         steer_cmd = np.radians((wheel - 50) / 50 * cfg.max_steer_deg + cfg.steer_bias_deg)  # + = right
         v_cmd = speed / 100 * cfg.max_speed_mps

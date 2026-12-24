@@ -52,6 +52,7 @@ car:
   port: 23458
   throttle_start: 0x80      # throttle byte of the slowest speed that really moves the car (find it: car_check speed)
   throttle_max: 0x8A        # throttle byte for Speed 100 %. Raise it step by step
+  manual_throttle_max: 0xC0 # the same for manual driving on the web page (0x8A is very slow)
 
 safety:
   video_timeout_s: 0.5      # no new camera frame for this long -> Speed 0 (lost-video watchdog)
@@ -59,7 +60,7 @@ safety:
   heartbeat_hz: 20.0        # the car is re-sent the stop command at least this often while video is lost
 
 run:
-  fps: 25.0                 # used only if the source does not report a frame rate
+  fps: 25.0                 # frame rate of the live camera (it wrongly reports 30), and of files that report none
   output_dir: runs
 
 sim:
