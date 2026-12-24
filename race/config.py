@@ -61,6 +61,7 @@ class CarConfig:
     throttle_start: int = 0x80       # throttle byte of the slowest speed that really moves the car (find it: car_check speed)
     throttle_max: int = 0x8A         # throttle byte for Speed 100 %. Raise it step by step
     manual_throttle_max: int = 0xC0  # the same for manual driving on the web page (0x8A is very slow)
+    steer_reversed: bool = False     # True if the wheels turn to the wrong side
 
 
 @dataclass
@@ -79,7 +80,10 @@ class RunConfig:
 def _load(cls, section, path):
     cfg = cls()
     if path and Path(path).exists():
-        data = (yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}).get(section, {})
+        content = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        if "base" in content:                                # real_car.yaml: only the differences to another file
+            cfg = _load(cls, section, Path(path).with_name(content["base"]))
+        data = content.get(section, {})
         names = {f.name for f in fields(cls)}
         for k, v in data.items():
             if k not in names:

@@ -16,6 +16,10 @@ class ManualControl:
             if seq > self._seq:
                 self._wheel, self._speed, self._seq, self._time = wheel, speed, seq, time.monotonic()
 
+    def fresh(self):
+        with self._lock:
+            return time.monotonic() - self._time <= self.timeout_s
+
     def get(self):
         """-> (wheel, speed), speed below 0 = backwards; straight and stop when nothing was heard for timeout_s (closed page, lost WiFi)."""
         with self._lock:

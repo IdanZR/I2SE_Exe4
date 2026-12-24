@@ -18,6 +18,7 @@ Goal: be sure, before the car is on the floor, that (1) the numbers are right, (
 | Live loop: timeout, STOP, lost video, error, slow disk | `test_live.py` |
 | Web page: start / stop, manual driving, stop when the page is silent, wrong input, requests from other sites refused | `test_web.py` |
 | Measuring tools: delay, speed, steering | `test_real_car_tools.py` |
+| Auto tune: finds the true values of simulated cars, any key ends it, saved only for the real car | `test_autotune.py` |
 
 ## 2. Whole system
 - **Video in, files out:** `original.mp4`, `overlay.mp4` and `log.csv` have the same number of frames.

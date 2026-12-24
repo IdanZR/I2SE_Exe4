@@ -25,13 +25,13 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding:0 2
 #view img:not([src]){visibility:hidden}
 #empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--soft);padding:20px}
 #empty b{color:var(--ink);font-size:20px}
-.stats{display:grid;grid-template-columns:2fr 2fr repeat(3,1fr);gap:20px;padding:16px 4px 0;margin:0}
+.stats{display:grid;grid-template-columns:3fr 3fr 2fr 2fr 3fr;gap:18px;padding:16px 4px 0;margin:0}
 .stats dt{color:var(--soft);font-size:14px}
 .stats dd{margin:0;font-size:28px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
 .bar{position:relative;height:8px;border-radius:4px;background:var(--field);margin-top:6px;overflow:hidden}
 .bar i{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--yellow)}
 #wbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}
-aside,#pad{background:var(--panel);border-radius:10px;padding:18px}
+aside,#pad,#tunePanel{background:var(--panel);border-radius:10px;padding:18px}
 aside{display:grid;gap:16px}
 fieldset{border:0;margin:0;padding:0}
 legend,label>span{display:block;font-size:14px;color:var(--soft);margin-bottom:6px;padding:0}
@@ -62,6 +62,12 @@ details label{display:block;margin-top:12px}
 .keys button{height:76px;background:var(--field);border:1px solid var(--line);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-size:15px;line-height:1.2;padding:4px}
 .keys button b{display:block;font-size:24px}
 .keys button.on{background:var(--yellow);border-color:var(--yellow);color:#171a24}
+#tunePanel{margin-top:14px}
+.row{display:flex;gap:18px;align-items:center}.row p{flex:1}.row b{display:block;color:var(--ink);font-size:16px}
+#tune{background:var(--ink);color:var(--road);padding:0 22px;flex:none}#tune:disabled{background:var(--field);color:var(--ink)}
+#tuneText{margin:14px 0 0;font-weight:600}#tuneText.bad{color:var(--redink)}
+table{border-collapse:collapse;width:100%;margin-top:10px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 8px 7px 0;border-top:1px solid var(--line)}th{font-size:14px;font-weight:400;color:var(--soft);border:0}td:last-child{font-weight:700}
 kbd{font:inherit;font-weight:700;color:var(--ink)}
 @media(max-width:900px){
  main{grid-template-columns:minmax(0,1fr);padding:0 16px 100px;gap:16px}
@@ -99,6 +105,11 @@ kbd{font:inherit;font-weight:700;color:var(--ink)}
    </div>
    <div class="keys"><button type="button" data-k="reverse"><b>↓</b>Reverse</button><button type="button" data-k="gas"><b>↑</b>Gas</button></div>
   </div>
+  <div id="tunePanel" hidden>
+   <div class="row"><p class="note"><b>Auto tune</b> The car makes short moves forward, back and to the sides, and measures its motor, steering and delay by itself. It takes about half a minute. Put it on the track or a patterned floor with 1 m free on every side.</p><button type="button" id="tune">Auto tune</button></div>
+   <div id="tuneBox" hidden><p id="tuneText" role="status"></p><div class="bar"><i id="tuneBar"></i></div>
+    <table id="tuneRows" hidden><thead><tr><th>Measured</th><th>Before</th><th>Now</th></tr></thead><tbody></tbody></table></div>
+  </div>
  </section>
  <aside>
   <fieldset id="modes"><legend>Who drives?</legend><div class="seg">
@@ -121,7 +132,7 @@ const $ = id => document.getElementById(id);
 const NAMES = {'sim:mat': 'Simulator: dark mat', 'sim:white': 'Simulator: white board', 'sim:mat_mirror': 'Simulator: dark mat, mirrored',
   'sim:white_mirror': 'Simulator: white board, mirrored', 'sim:oval': 'Simulator: easy oval', 'real car': 'Real car'};
 const ACTIVE = ['running', 'stopping', 'video lost - stopped'];
-let active = false, connecting = false, shown = false, runMode = 'auto', key = sessionStorage.driveKey || null;
+let tuning = false, active = false, connecting = false, shown = false, runMode = 'auto', key = sessionStorage.driveKey || null;
 
 const mode = () => document.querySelector('[name=mode]:checked').value;
 const post = (url, body, ms) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}),
@@ -131,9 +142,10 @@ const driving = () => active && runMode === 'manual' && !!key;
 
 function layout() {
   const m = active ? runMode : mode(), real = $('source').value === 'real car';
-  $('pad').hidden = m !== 'manual';
+  $('pad').hidden = $('tunePanel').hidden = m !== 'manual';
   $('pad').classList.toggle('off', !driving());
   $('secondsRow').hidden = m === 'manual';
+  $('tune').disabled = !driving() || tuning;
   $('adv').hidden = $('realNote').hidden = !real;
   $('start').disabled = active || connecting;
   $('start').textContent = connecting ? 'Connecting…' : 'Start';
@@ -166,7 +178,10 @@ let wheel = 50, speed = 0, seq = 0, busy = false, again = false, fails = 0;
 
 const on = a => [...held.values()].includes(a);
 const direction = () => on('brake') ? 0 : on('gas') - on('reverse');          // 1 forward, -1 backward, 0 stop
-function press(id, action) { held.set(id, action); changed(); }
+function press(id, action) {
+  held.set(id, action); changed();
+  if (tuning) post('/api/tune', {key, stop: true}).catch(() => stopRun());      // even a short tap or the brake ends auto tune
+}
 function letGo(id) { if (held.delete(id)) changed(); }
 function release() { held.clear(); wheel = 50; speed = 0; paint(); if (driving()) send(); }
 function paint() { for (const b of document.querySelectorAll('[data-k]')) b.classList.toggle('on', on(b.dataset.k)); }
@@ -208,6 +223,29 @@ for (const b of document.querySelectorAll('[data-k]')) {
 }
 $('limit').oninput = () => { $('limitText').textContent = $('limit').value + '%'; };
 
+/* ---- auto tune ---- */
+const LABELS = {throttle_start: 'Motor starts to move at', throttle_max: 'Motor value for 100%', manual_throttle_max: null, steer_reversed: 'Steering is reversed',
+  delay_s: 'Delay (s)', full_speed: 'Top speed (camera heights/s)', full_steer_deg: 'Largest wheel angle (°)', steer_trim: 'Wheel offset (%)',
+  speed_max: 'Speed on straights (%)', speed_min: 'Speed in curves (%)'};
+$('tune').onclick = async () => {
+  error(); release(); document.activeElement.blur();
+  try { const r = await (await post('/api/tune', {key})).json(); if (r.error) error(r.error); else tuning = true; } catch { error('The laptop program does not answer.'); }
+  layout();
+};
+function showTune(t) {
+  tuning = !!(active && t && t.active);
+  $('tuneBox').hidden = !t;
+  if (!t) return;
+  $('tuneText').textContent = t.active ? t.text + '… Press any driving key to stop.' : t.error || (t.result ? (t.result.saved
+    ? 'Done. Saved for the real car. Press STOP, then Start, to use the new values.' : 'Done. This was the simulator, so nothing was saved.') : '');
+  $('tuneText').classList.toggle('bad', !!t.error);
+  $('tuneBar').style.width = t.percent + '%'; $('tuneBar').parentNode.hidden = !t.active;
+  const rows = t.result ? t.result.rows.filter(r => LABELS[r[0]] !== null) : [];
+  $('tuneRows').hidden = !rows.length;
+  $('tuneRows').tBodies[0].replaceChildren(...rows.map(r => { const tr = document.createElement('tr');
+    [LABELS[r[0]] || r[0], r[1], r[2]].forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); }); return tr; }));
+}
+
 /* ---- status ---- */
 const TEXT = {idle: 'Ready', stopping: 'Stopping', stopped: 'Stopped', finished: 'Finished', error: 'Stopped by an error',
   'video lost - stopped': 'No picture: car stopped'};
@@ -228,6 +266,8 @@ async function poll() {
     $('status').dataset.s = lost || ['error', 'video lost - stopped'].includes(s.status) ? 'bad' : active ? 'run' : '';
     if (active && runMode === 'manual' && !key) $('status').textContent = 'Driven from another page';
     if (s.error) error(s.error);
+    showTune(s.tune);
+    if (tuning) $('status').textContent = 'Auto tune';
     $('saved').hidden = !s.dir; $('saved').textContent = s.dir ? (active ? 'Recording to ' : 'Saved in ') + s.dir : '';
   } catch { $('status').textContent = 'No connection to the laptop'; $('status').dataset.s = 'bad'; }
   layout();

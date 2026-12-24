@@ -78,3 +78,25 @@ def test_manual_reverse_drives_the_simulator_backwards(tmp_path, monkeypatch):
     finally:
         c.post("/api/stop")
         run.driver.join(20)
+
+
+def test_a_short_tap_ends_auto_tune(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    app = create_app()
+    c = app.test_client()
+    key = c.post("/api/start", json={"source": "sim:mat", "mode": "manual"}).get_json()["key"]
+    seq = iter(range(1, 10000))
+    try:
+        def tuning():
+            c.post("/api/drive", json={"key": key, "wheel": 50, "speed": 0, "seq": next(seq)})
+            return (c.get("/api/status").get_json()["tune"] or {}).get("percent", 0) > 0
+        wait_for(lambda: c.get("/api/status").get_json()["frames"] > 0)
+        assert c.post("/api/tune", json={"key": "wrong"}).status_code == 409
+        assert c.post("/api/tune", json={"key": key}).status_code == 200
+        wait_for(tuning)
+        c.post("/api/tune", json={"key": key, "stop": True})
+        tune = c.get("/api/status").get_json()["tune"]
+        assert not tune["active"] and "took over" in tune["error"]
+    finally:
+        c.post("/api/stop")
+        app.config["runner"].driver.join(20)

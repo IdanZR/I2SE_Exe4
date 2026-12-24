@@ -33,12 +33,20 @@ class UdpCar(CarInterface):
     """Real car over WiFi. Re-send at least ~20 times a second: the car expects a heartbeat."""
 
     def __init__(self, ip="172.16.11.1", port=23458, throttle_max=0x8A, steer_min=0x40, steer_max=0xC0,
-                 throttle_start=CENTER, sock: socket.socket | None = None):
+                 throttle_start=CENTER, steer_reversed=False, sock: socket.socket | None = None):
         super().__init__()
         self.addr = (ip, int(port))
+        if steer_reversed:
+            steer_min, steer_max = steer_max, steer_min
         self.kw = dict(steer_min=int(steer_min), steer_max=int(steer_max), throttle_max=int(throttle_max),
                        throttle_start=int(throttle_start))
         self.sock = sock
+
+    def set_range(self, start, top):
+        """Change the throttle bytes of Speed 0+ and 100 %. -> the old ones."""
+        old = self.kw["throttle_start"], self.kw["throttle_max"]
+        self.kw.update(throttle_start=int(start), throttle_max=int(top))
+        return old
 
     def _open(self):
         self.sock = self.sock or socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

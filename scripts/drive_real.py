@@ -7,6 +7,7 @@ Output: runs/real_<time>/ with original.mp4, overlay.mp4, log.csv. Ctrl+C = stop
 import argparse
 import time
 
+from race.autotune import real_car_config
 from race.car import UdpCar
 from race.config import load_car, load_run, load_safety
 from race.live import LiveDriver
@@ -25,12 +26,14 @@ def main():
     ap.add_argument("--out", default="runs")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if a.config == ap.get_default("config"):
+        a.config = real_car_config(a.config)              # the values measured by auto tune, if there are any
     cc = load_car(a.config)
     ip = a.ip or cc.ip
     cam = LatestFrame(a.video or f"rtsp://{ip}/live/ch00_1", load_run(a.config).fps)
     safety = load_safety(a.config)
     safety.max_run_s = a.seconds
-    car = UdpCar(ip, cc.port, throttle_max=a.throttle_max or cc.throttle_max, throttle_start=cc.throttle_start,
+    car = UdpCar(ip, cc.port, throttle_max=a.throttle_max or cc.throttle_max, throttle_start=cc.throttle_start, steer_reversed=cc.steer_reversed,
                  sock=PrintSock() if a.dry_run else None)
     d = LiveDriver(cam.get, car, a.config, cam.fps, cam.size, a.out, time.strftime("real_%Y%m%d_%H%M%S"), safety,
                    on_close=cam.close, paced=False)

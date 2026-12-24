@@ -10,7 +10,23 @@ car camera --RTSP video over WiFi--> laptop: find line -> Wheel, Speed --UDP ove
 **The separate ESP32 board is not needed.** The car already has a WiFi receiver. Putting the ESP32 in between would only add
 delay, and it is too weak for the vision. (Optional extra: a physical START / STOP button over USB.)
 
-## Measure once, in this order
+## The easy way: Auto tune
+
+1. `python -m web.app`, choose **Manual** and **Real car**, Start.
+2. Put the car on the track (or a floor with a clear pattern) with 1 m free on every side. Press **Auto tune**.
+3. For about half a minute the car makes short pushes forward and back, then a slow weave. **Any driving key, `Space`, STOP or closing
+   the page ends it at once.**
+4. The page shows the measured values. They are saved in `configs/real_car.yaml` and used only for the real car, by the web page and by
+   `scripts.drive_real`. Press STOP and Start to use them. Delete the file to go back.
+
+It measures: where the motor starts to move, how strong it is, how far the wheels turn, whether they are crooked or reversed, and the delay.
+The speed is measured up to about 20-25 cm/s, because the camera cannot follow the floor much faster. Higher speeds are **calculated** from
+that, so drive the first autonomous lap with a hand near the car. How it works: `race/autotune.py`, `race/motion.py`.
+
+It was tested with simulated cars (slow, fast, reversed, crooked, late): the values were right within about 15 %, and cars that left the lane
+before it drove clean laps afterwards. Not yet tested on the real car.
+
+## Measuring by hand, in this order
 
 The simulator and the controller use *estimates* for the numbers marked with a star, because nobody has measured this car yet.
 Wrong values cost speed, and very wrong values make the car leave the lane. This takes about 15 minutes.

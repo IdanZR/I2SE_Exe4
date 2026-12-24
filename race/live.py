@@ -19,6 +19,7 @@ from .config import SafetyConfig, load_safety
 from .driver import Driver
 from .logger import RunLogger
 from .overlay import draw_overlay
+from .vision import LaneResult
 
 
 class LiveDriver:
@@ -31,6 +32,7 @@ class LiveDriver:
         self.cfg_path, self.out_root, self.name = cfg_path, out_root, name
         self.safety = safety or load_safety(cfg_path)
         self.on_close, self.paced, self.manual = on_close, paced, manual
+        self.tuner = self._tune_done = self._range = None       # auto tune, see start_tune
         self._stop = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
@@ -52,6 +54,34 @@ class LiveDriver:
         self._stop.set()
         if self.state["status"] == "running":
             self.state["status"] = "stopping"
+
+    def start_tune(self, tuner, on_done=None):
+        """Let auto tune drive the car (manual runs only). on_done(tuner) is called when it has finished well."""
+        if not (self.manual and self.running):
+            raise RuntimeError("start a manual run first")
+        if self.tuner and self.tuner.active:
+            raise RuntimeError("auto tune is already running")
+        self._tune_done, self.tuner = on_done, tuner
+
+    def _tune_command(self):
+        """Check that the person still agrees, then -> (wheel, speed) of auto tune."""
+        if not self.manual.fresh():
+            self.tuner.cancel("Stopped: the web page was closed or lost its connection.")
+        elif self.manual.get() != (50.0, 0.0):
+            self.tuner.cancel("Stopped: you took over.")
+        wheel, power = self.tuner.command if self.tuner.active else (50.0, 0.0)
+        return wheel, power / 127 * 100
+
+    def _tune_range(self):
+        """Auto tune needs the whole motor range; give the old range back afterwards."""
+        if not hasattr(self.car, "set_range"):
+            return
+        if self.tuner.active and self._range is None:
+            self._range = self.car.set_range(0x80, 0xFF)
+        elif not self.tuner.active and self._range is not None:
+            self.car.stop()
+            self.car.set_range(*self._range)
+            self._range = None
 
     def join(self, timeout=None):
         if self._thread:
@@ -109,14 +139,19 @@ class LiveDriver:
                 if sf.max_run_s and now - t_start >= sf.max_run_s:
                     break
                 frame, age = self.get_frame()
+                tuning = self.tuner is not None and self.tuner.active
+                if self.tuner is not None:
+                    self._tune_range()
                 if frame is None or age > sf.video_timeout_s:
+                    if tuning:
+                        self.tuner.cancel("Stopped: the camera picture was lost.")
                     driver.reset()
                     self.car.send(50, 0)
                     self._set(status="video lost - stopped", wheel=50.0, speed=0.0, seconds=now - t_start)
                     time.sleep(hb)
                     continue
                 if frame is last_frame:              # nothing new yet: only keep the car's heartbeat alive
-                    wheel, speed = self.manual.get() if self.manual else (self.car.last.wheel, self.car.last.speed)
+                    wheel, speed = (self._tune_command() if tuning else self.manual.get()) if self.manual else (self.car.last.wheel, self.car.last.speed)
                     back = speed < 0 if self.manual else self.car.last.reverse
                     if now - last_sent > hb or abs(speed) < self.car.last.speed:      # letting go of the gas never waits
                         self.car.send(wheel, abs(speed), back)
@@ -124,9 +159,18 @@ class LiveDriver:
                     time.sleep(0.002)
                     continue
                 last_frame = frame
-                lane, wheel, speed = driver.step(frame)
-                if self.manual:
-                    wheel, speed = self.manual.get()
+                if tuning:                           # no lane detection now: exact timing matters more
+                    lane = LaneResult(False, source="tune")
+                    self.tuner.step(frame, self.state["frames"] / self.fps if self.paced else now)
+                    wheel, speed = self._tune_command()
+                    if not self.tuner.active:
+                        self._tune_range()
+                        if self.tuner.result and self._tune_done:
+                            self._tune_done(self.tuner)
+                else:
+                    lane, wheel, speed = driver.step(frame)
+                    if self.manual:
+                        wheel, speed = self.manual.get()
                 sent = self.car.send(wheel, abs(speed), self.manual is not None and speed < 0)   # first drive, then draw and save
                 last_sent = time.monotonic()
                 signed = -sent.speed if sent.reverse else sent.speed

@@ -53,6 +53,7 @@ car:
   throttle_start: 0x80      # throttle byte of the slowest speed that really moves the car (find it: car_check speed)
   throttle_max: 0x8A        # throttle byte for Speed 100 %. Raise it step by step
   manual_throttle_max: 0xC0 # the same for manual driving on the web page (0x8A is very slow)
+  steer_reversed: false     # true if the wheels turn to the wrong side
 
 safety:
   video_timeout_s: 0.5      # no new camera frame for this long -> Speed 0 (lost-video watchdog)

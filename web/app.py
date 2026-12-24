@@ -11,9 +11,10 @@ from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request
 
+from race import autotune
 from race.car import UdpCar, SimCar
 from race.car.udp import THROTTLE, build_packet
-from race.config import load_car, load_run, load_safety
+from race.config import load_car, load_control, load_run, load_safety
 from race.live import LiveDriver
 from race.manual import ManualControl
 from race.sources import LatestFrame
@@ -32,6 +33,7 @@ class Runner:
         self.driver = self.car = self.manual = self.key = None
         self._starting = threading.Lock()
         self._stops = 0
+        self.tuned = None                                    # result of the last auto tune, for the page
 
     def start(self, source, ip=None, throttle_max=None, seconds=60.0, mode="auto"):
         """-> key: only the page that started a manual run may drive it."""
@@ -57,7 +59,8 @@ class Runner:
                 driver = LiveDriver(lambda: (car.frame, 0.0), car, self.cfg_path, cfg.fps, (cfg.width, cfg.height),
                                     name=name + track, safety=safety, manual=manual)
             elif source == "real car":
-                cc = load_car(self.cfg_path)
+                cfg_path = autotune.real_car_config(self.cfg_path)
+                cc = load_car(cfg_path)
                 ip = ip or cc.ip
                 top = int(str(throttle_max), 0) if throttle_max else (cc.manual_throttle_max if manual else cc.throttle_max)
                 if not 0x80 < top <= 0xFF:
@@ -69,11 +72,13 @@ class Runner:
                 if self._stops != stops:                     # STOP was pressed while the camera was connecting
                     cam.close()
                     raise RuntimeError("stopped before the start")
-                car = UdpCar(ip, cc.port, throttle_start=cc.throttle_start, throttle_max=top)
-                driver = LiveDriver(cam.get, car, self.cfg_path, cam.fps, cam.size, name=name + "realcar", safety=safety,
+                car = UdpCar(ip, cc.port, throttle_start=cc.throttle_start, throttle_max=top,
+                             steer_reversed=cc.steer_reversed)
+                driver = LiveDriver(cam.get, car, cfg_path, cam.fps, cam.size, name=name + "realcar", safety=safety,
                                     on_close=cam.close, paced=False, manual=manual)
             else:
                 raise ValueError(f"unknown source {source}")
+            self.tuned = None
             self.driver, self.car, self.manual, self.key = driver, car, manual, secrets.token_hex(8)
             driver.start()
             return self.key
@@ -92,6 +97,23 @@ class Runner:
             raise RuntimeError("no manual run of this page is active")
         self.manual.set(wheel, speed, seq)
 
+    def tune(self, key, stop=False):
+        if not (self.manual and self.driver.running and key == self.key):
+            raise RuntimeError("no manual run of this page is active")
+        if stop:
+            if self.driver.tuner:
+                self.driver.tuner.cancel("Stopped: you took over.")
+            return
+        real = isinstance(self.car, UdpCar)
+        path = autotune.real_car_config(self.cfg_path) if real else self.cfg_path
+        self.tuned = None
+
+        def done(tuner):
+            values = autotune.to_config(tuner.result, load_car(path))
+            rows = autotune.compare(values, path)
+            self.tuned = {"rows": rows, "saved": autotune.save(values, self.cfg_path) if real else None}
+        self.driver.start_tune(autotune.AutoTuner(load_control(path).wheelbase), done)
+
     def stop(self):
         self._stops += 1
         if self.driver:
@@ -100,10 +122,13 @@ class Runner:
     def snapshot(self):
         if not self.driver:
             return {"status": "idle", "mode": "auto", "wheel": 50.0, "speed": 0.0, "frames": 0, "seconds": 0.0, "dir": None,
-                    "lane_found": False, "process_ms": 0.0, "error": None, "laps": None, "departures": None, "throttle": None}, None
+                    "lane_found": False, "process_ms": 0.0, "error": None, "laps": None, "departures": None, "throttle": None, "tune": None}, None
         st, jpg = self.driver.snapshot()
+        t = self.driver.tuner
+        tune = t and {"active": t.active, "text": t.text, "percent": t.percent, "error": t.error, "result": self.tuned}
         info = getattr(self.car, "info", None) or {}         # only the simulator knows laps and departures
-        return {**st, "laps": info.get("laps"), "departures": info.get("departures"), "throttle": self._throttle()}, jpg
+        return {**st, "laps": info.get("laps"), "departures": info.get("departures"), "throttle": self._throttle(),
+                "tune": tune}, jpg
 
 
 def create_app(cfg_path="configs/config.yaml", runner=None):
@@ -142,6 +167,15 @@ def create_app(cfg_path="configs/config.yaml", runner=None):
             return jsonify(error=str(e)), 409
         except (KeyError, TypeError, ValueError):
             return jsonify(error="wheel, speed and seq must be numbers"), 400
+        return jsonify(ok=True)
+
+    @app.post("/api/tune")
+    def tune():
+        b = request.get_json(silent=True) or {}
+        try:
+            run.tune(b.get("key"), bool(b.get("stop")))
+        except RuntimeError as e:
+            return jsonify(error=str(e)), 409
         return jsonify(ok=True)
 
     @app.post("/api/stop")

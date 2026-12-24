@@ -20,7 +20,8 @@ def draw_overlay(frame, lane: LaneResult, wheel, speed):
     cv2.putText(img, f"Wheel: {wheel:.0f}%", (12, 31), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
     cv2.putText(img, f"Speed: {speed:.0f}%", (w // 2 + 10, 31), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
     if not lane.found:
-        cv2.putText(img, "LANE LOST", (12, 76), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2, cv2.LINE_AA)
+        text, color = ("AUTO TUNE", YELLOW) if lane.source == "tune" else ("LANE LOST", (0, 0, 255))
+        cv2.putText(img, text, (12, 76), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2, cv2.LINE_AA)
     x = int(w / 2 + (wheel - 50) / 50 * (w / 2 - 20))                   # steering bar at the bottom
     cv2.line(img, (w // 2, h - 14), (w // 2, h - 4), (255, 255, 255), 2)
     cv2.circle(img, (x, h - 9), 7, YELLOW, -1)
