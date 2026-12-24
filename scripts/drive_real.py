@@ -11,7 +11,7 @@ from race.autotune import real_car_config
 from race.car import UdpCar
 from race.config import load_car, load_run, load_safety
 from race.live import LiveDriver
-from race.sources import LatestFrame
+from race.sources import CameraLink, LatestFrame
 
 from .car_check import PrintSock
 
@@ -30,13 +30,21 @@ def main():
         a.config = real_car_config(a.config)              # the values measured by auto tune, if there are any
     cc = load_car(a.config)
     ip = a.ip or cc.ip
-    cam = LatestFrame(a.video or f"rtsp://{ip}/live/ch00_1", load_run(a.config).fps)
+    url, fps = a.video or f"rtsp://{ip}/live/ch00_1", load_run(a.config).fps
+    if "://" in url:
+        cam, end = CameraLink(url, fps), time.monotonic() + 20
+        while cam.size is None:
+            if time.monotonic() > end:
+                raise SystemExit(f"No camera picture from {ip}. Is the car on, and is the laptop on the car's WiFi?")
+            time.sleep(0.1)
+    else:
+        cam = LatestFrame(url, fps)
     safety = load_safety(a.config)
     safety.max_run_s = a.seconds
     car = UdpCar(ip, cc.port, throttle_max=a.throttle_max or cc.throttle_max, throttle_start=cc.throttle_start, steer_reversed=cc.steer_reversed,
                  sock=PrintSock() if a.dry_run else None)
     d = LiveDriver(cam.get, car, a.config, cam.fps, cam.size, a.out, time.strftime("real_%Y%m%d_%H%M%S"), safety,
-                   on_close=cam.close, paced=False)
+                   on_close=cam.close, paced=False, end_if_lost_s=2.0)
     d.start()
     try:
         while d.running:

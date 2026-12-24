@@ -7,6 +7,11 @@ YELLOW = (0, 255, 255)
 
 
 def draw_overlay(frame, lane: LaneResult, wheel, speed):
+    """The picture for the overlay video: yellow center line, Wheel and Speed."""
+    return draw_numbers(draw_line(frame, lane), lane, wheel, speed)
+
+
+def draw_line(frame, lane: LaneResult):
     img = frame.copy()
     h0 = frame.shape[0]
     if lane.found:
@@ -14,7 +19,11 @@ def draw_overlay(frame, lane: LaneResult, wheel, speed):
         if c[0, 1] < h0 - 2:                      # bottom rows are often cut off by the image edge: drop straight down
             c = np.vstack([[c[0, 0], h0 - 1], c])
         pts = np.round(c).astype(np.int32).reshape(-1, 1, 2)
-        cv2.polylines(img, [pts], False, YELLOW, 4, cv2.LINE_AA)
+        cv2.polylines(img, [pts], False, YELLOW, max(4, round(h0 / 120)), cv2.LINE_AA)
+    return img
+
+
+def draw_numbers(img, lane: LaneResult, wheel, speed):
     h, w = img.shape[:2]
     cv2.rectangle(img, (0, 0), (w, 44), (0, 0, 0), -1)
     cv2.putText(img, f"Wheel: {wheel:.0f}%", (12, 31), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)

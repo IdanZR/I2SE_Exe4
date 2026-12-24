@@ -14,5 +14,9 @@ class SimCar(CarInterface):
         self.frame = self.sim.reset()
         self.info = self.sim.info()
 
+    def restart(self):
+        """Put the car back on the start line."""
+        self._open()
+
     def _transmit(self, cmd: Command):
         self.frame, self.info = self.sim.step(cmd.wheel, cmd.speed, cmd.reverse)

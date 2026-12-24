@@ -117,8 +117,11 @@ class FpvSim:
             band = ((wx * 0.8 + wy * 0.6) % 0.5) < 0.16
             img *= (1 - cfg.shadow_strength * band)[..., None]
         top = cam.first_row              # the room: a panorama that turns with the car
-        x = int(self.yaw / (2 * np.pi) * self.room.shape[1])
-        img[:top] = self.room[:top].take(range(-x, cfg.width - x), axis=1, mode="wrap")
+        # which direction does every column look at? (a real camera: more degrees per pixel in the middle than at the sides)
+        look = np.arctan((np.arange(cfg.width) - cfg.width / 2) / (cfg.focal * cfg.width)) - self.yaw
+        x = look / (2 * np.pi) * self.room.shape[1]
+        i, part = np.floor(x).astype(int), (x % 1)[None, :, None].astype(np.float32)
+        img[:top] = self.room[:top].take(i, 1, mode="wrap") * (1 - part) + self.room[:top].take(i + 1, 1, mode="wrap") * part
         if cfg.glare_strength > 0:       # a soft bright spot on the floor ahead (ceiling light reflection)
             h, w = img.shape[:2]
             yy, xx = np.mgrid[0:h, 0:w]

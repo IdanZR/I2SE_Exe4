@@ -6,124 +6,144 @@
 <title>Amazing Race</title>
 <style>
 /* No web fonts or libraries: the laptop has no internet while it is on the car's WiFi. */
-:root{color-scheme:dark;--road:#171a24;--panel:#212634;--field:#2c3243;--line:#3b4359;--ink:#f3f4f7;--soft:#a9b1c4;--yellow:#ffe11a;--red:#e5342b;--redink:#ff9a93}
+:root{color-scheme:dark;--night:#0d0f15;--road:#171a24;--field:#262b3a;--line:#363d52;--ink:#f5f6f9;--soft:#aab2c6;--yellow:#ffe11a;--red:#e5342b;--redink:#ff9d96;
+ --num:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;min-height:100%}
-body{background:var(--road);color:var(--ink);font:16px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
-/* red-white curb along the top, like the track */
-body::before{content:"";display:block;height:8px;background:repeating-linear-gradient(90deg,var(--red) 0 36px,#fff 36px 72px)}
-header{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:16px 24px}
-h1{font-size:26px;line-height:1.1;font-weight:700;letter-spacing:-.01em;margin:0}
-#status{display:flex;align-items:center;gap:8px;font-weight:600;text-align:right}
-#status::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;background:var(--soft)}
-#status[data-s=run]::before{background:var(--yellow)}
-#status[data-s=bad]{color:var(--redink)}#status[data-s=bad]::before{background:var(--red)}
-main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding:0 24px 24px;max-width:1500px;margin:auto;align-items:start}
-#view{position:relative;aspect-ratio:16/9;background:#0c0e14;border-radius:10px;overflow:hidden}
-#view img{width:100%;height:100%;object-fit:contain;display:block}
-#view img:not([src]){visibility:hidden}
-#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--soft);padding:20px}
-#empty b{color:var(--ink);font-size:20px}
-.stats{display:grid;grid-template-columns:3fr 3fr 2fr 2fr 3fr;gap:18px;padding:16px 4px 0;margin:0}
-.stats dt{color:var(--soft);font-size:14px}
-.stats dd{margin:0;font-size:28px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
-.bar{position:relative;height:8px;border-radius:4px;background:var(--field);margin-top:6px;overflow:hidden}
-.bar i{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--yellow)}
-#wbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}
-aside,#pad,#tunePanel{background:var(--panel);border-radius:10px;padding:18px}
-aside{display:grid;gap:16px}
-fieldset{border:0;margin:0;padding:0}
-legend,label>span{display:block;font-size:14px;color:var(--soft);margin-bottom:6px;padding:0}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--field);border-radius:8px;padding:4px}
-.seg input{position:absolute;opacity:0;pointer-events:none}
-.seg label{display:grid;place-items:center;min-height:44px;border-radius:6px;font-weight:600;cursor:pointer}
-.seg input:checked+label{background:var(--ink);color:var(--road)}
-.seg input:disabled+label{cursor:default}.seg input:disabled:not(:checked)+label{opacity:.4}
-.seg input:focus-visible+label{outline:3px solid var(--yellow);outline-offset:2px}
-select,input[type=text],input[type=number]{width:100%;min-height:46px;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 12px}
-input::placeholder{color:var(--soft)}
-input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--yellow)}
-:disabled{opacity:.55}
-button{font:inherit;font-weight:700;color:var(--ink);border:0;border-radius:8px;min-height:54px;cursor:pointer;touch-action:manipulation}
+body{background:var(--night);color:var(--ink);font:16px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+h1,h2,button,.num{font-family:var(--num)}
+button,select,input{font:inherit;color:inherit}
+button{font-family:var(--num);font-weight:600;border:0;border-radius:10px;cursor:pointer;touch-action:manipulation}
 :is(button,select,input,summary):focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
-.go{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#start{background:var(--yellow);color:#171a24}
-#stop{background:var(--red);color:#fff}
-#start:disabled{background:var(--field);color:var(--ink)}
-details{border-top:1px solid var(--line);padding-top:12px}
+:disabled{opacity:.45;cursor:default}
+/* red-white curb, like at the edge of the track */
+.curb{height:10px;background:repeating-linear-gradient(100deg,var(--red) 0 38px,#fff 38px 76px)}
+header{display:flex;align-items:center;gap:14px 24px;flex-wrap:wrap;padding:14px 24px}
+h1{font-size:30px;line-height:1;font-weight:700;margin:0;flex:1 1 auto}
+.link{display:flex;align-items:center;gap:10px}
+.link select{min-height:46px;max-width:270px;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+#link{display:flex;align-items:center;gap:9px;font-weight:600}
+#link::before{content:"";width:13px;height:13px;border-radius:50%;background:var(--soft);flex:none}
+#link[data-s=connected]::before{background:#fff;box-shadow:0 0 0 4px #ffffff33}
+#link[data-s=connecting]::before,#link[data-s=lost]::before{background:var(--red);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:0 24px 24px;max-width:1640px;margin:auto;align-items:start}
+
+/* the stage: the live picture with the instruments on it */
+#stage{position:relative;aspect-ratio:16/9;background:var(--road);border-radius:14px;overflow:hidden;isolation:isolate}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#video.off{opacity:.25;filter:grayscale(1)}
+#stage::after{content:"";position:absolute;inset:70% 0 0;background:linear-gradient(#0d0f1500,#0d0f15b0);z-index:1;pointer-events:none}
+#stage>:not(#video){z-index:2}
+#banner{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:6px;padding:24px 24px 90px}
+#banner b{font:700 30px/1.1 var(--num)}#banner span{max-width:46ch;color:var(--ink)}
+#modeTag{position:absolute;left:18px;top:18px;padding:7px 14px;border-radius:8px;font:700 20px/1.2 var(--num);background:#0d0f15cc}
+#modeTag[data-m=auto]{background:var(--yellow);color:var(--night)}#modeTag[data-m=manual]{background:#fff;color:var(--night)}#modeTag.bad{background:var(--red);color:#fff}
+#clock{position:absolute;right:18px;top:14px;text-align:right;background:#0d0f15cc;border-radius:8px;padding:6px 14px}
+#clock .num{font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}#clock small{display:block;font-size:14px;color:var(--soft)}
+.dial{position:absolute;bottom:20px;width:clamp(84px,9.5vw,128px)}
+.dial svg{display:block;width:100%;overflow:visible}
+.dial p{margin:4px 0 0;text-align:center;font:700 clamp(17px,1.6vw,22px)/1 var(--num);font-variant-numeric:tabular-nums}
+#wheelDial{left:22px}#speedDial{right:22px}
+#rim{transform-origin:60px 60px;transition:transform .12s linear}
+#arc{transition:stroke-dashoffset .12s linear}
+#keys{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,46px);gap:6px}
+#keys kbd{height:46px;display:grid;place-items:center;border-radius:8px;background:#0d0f15b3;border:1px solid #ffffff40;font:700 18px var(--num)}
+#keys kbd.on{background:var(--yellow);color:var(--night);border-color:var(--yellow)}
+#keys kbd:first-child{grid-column:2}#keys kbd:nth-child(2){grid-column:1}
+#left{position:absolute;left:0;bottom:0;height:5px;background:var(--yellow);width:0}
+
+/* what drives the car: always in reach */
+.dock{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:14px}
+.dock button{min-height:74px;font-size:22px;line-height:1.1;background:var(--field)}
+.dock small{display:block;font:14px/1.3 "Segoe UI",system-ui,sans-serif;margin-top:3px}
+#goManual.on{background:#fff;color:var(--night)}#goAuto{background:var(--yellow);color:var(--night)}#goAuto.on{box-shadow:inset 0 0 0 5px var(--night)}
+#stop{background:var(--red);color:#fff;font-size:28px}
+#err{margin:12px 0 0;padding:12px 16px;border-radius:10px;background:#5a1713;font-weight:600;overflow-wrap:anywhere}
+.touch{display:none;grid-template-columns:1fr 1fr 24px 1fr 1fr;gap:10px;margin-top:14px}
+.touch.show{display:grid}
+.touch button{height:84px;background:var(--field);font-size:16px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch b{display:block;font-size:26px;line-height:1}.touch button.on{background:var(--yellow);color:var(--night)}.touch [data-k=reverse]{grid-column:4}
+
+aside{display:grid;gap:22px}
+h2{font-size:21px;line-height:1.2;margin:0 0 8px}
+.note{margin:0;color:var(--soft);font-size:15px}
+aside>section+section{border-top:1px solid var(--line);padding-top:20px}
+aside label{display:block;margin-top:12px}aside label span{display:flex;justify-content:space-between;font-size:15px;color:var(--soft);margin-bottom:5px}aside label output{color:var(--ink);font-weight:600}
+input[type=text],input[type=number]{width:100%;min-height:46px;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+input::placeholder{color:var(--soft)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--yellow)}
+#tune,#reconnect{width:100%;min-height:54px;margin-top:12px;background:#fff;color:var(--night);font-size:18px}
+#reconnect{background:var(--field);color:var(--ink)}
+#tuneText{margin:12px 0 0;font-weight:600}#tuneText.bad{color:var(--redink)}
+.bar{height:8px;border-radius:4px;background:var(--field);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--yellow)}
+table{border-collapse:collapse;width:100%;margin-top:8px;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px 6px 0;border-top:1px solid var(--line)}th{font-weight:400;color:var(--soft);border:0}td:last-child{font-weight:700}
+#chart{display:block;width:100%;height:120px}
 summary{cursor:pointer;min-height:32px;font-weight:600}
-details label{display:block;margin-top:12px}
-.note{margin:0;font-size:14px;color:var(--soft)}
-#err{margin:0;color:var(--redink);font-weight:600;overflow-wrap:anywhere}
-#pad{margin-top:18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:center}
-#pad.off .keys{opacity:.4}
-.keys{display:grid;grid-template-columns:76px 76px;gap:8px}
-.keys button{height:76px;background:var(--field);border:1px solid var(--line);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-size:15px;line-height:1.2;padding:4px}
-.keys button b{display:block;font-size:24px}
-.keys button.on{background:var(--yellow);border-color:var(--yellow);color:#171a24}
-#tunePanel{margin-top:14px}
-.row{display:flex;gap:18px;align-items:center}.row p{flex:1}.row b{display:block;color:var(--ink);font-size:16px}
-#tune{background:var(--ink);color:var(--road);padding:0 22px;flex:none}#tune:disabled{background:var(--field);color:var(--ink)}
-#tuneText{margin:14px 0 0;font-weight:600}#tuneText.bad{color:var(--redink)}
-table{border-collapse:collapse;width:100%;margin-top:10px;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:7px 8px 7px 0;border-top:1px solid var(--line)}th{font-size:14px;font-weight:400;color:var(--soft);border:0}td:last-child{font-weight:700}
-kbd{font:inherit;font-weight:700;color:var(--ink)}
-@media(max-width:900px){
- main{grid-template-columns:minmax(0,1fr);padding:0 16px 100px;gap:16px}
- header{padding:14px 16px}
- .go{position:fixed;z-index:2;left:0;right:0;bottom:0;padding:12px max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--road);border-top:1px solid var(--line)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:15px}dt{color:var(--soft)}dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}aside{gap:20px}}
+@media(max-width:640px){
+ header{padding:12px 16px}h1{font-size:24px;flex-basis:100%}.link{flex:1}.link select{flex:1;max-width:none}
+ main{padding:0 0 112px;gap:18px}aside{padding:0 16px}#stage{border-radius:0}#err{margin:12px 16px 0}
+ #modeTag{left:10px;top:10px;font-size:16px;padding:5px 10px}#clock{right:10px;top:8px;padding:4px 10px}#clock .num{font-size:24px}
+ .dial{bottom:12px;width:80px}#wheelDial{left:12px}#speedDial{right:12px}#keys{display:none}
+ #banner{padding:40px 16px 20px}#banner b{font-size:21px}#banner span{font-size:14px}
+ .touch{padding:0 16px;grid-template-columns:1fr 1fr 6px 1fr 1fr}
+ .dock{position:fixed;z-index:5;left:0;right:0;bottom:0;margin:0;gap:8px;padding:10px 12px max(10px,env(safe-area-inset-bottom));background:var(--night);border-top:1px solid var(--line)}
+ .dock button{min-height:66px;font-size:18px;padding:4px}.dock small{display:none}#stop{font-size:22px}
 }
-@media(max-width:600px){
- h1{font-size:21px}
- .stats{grid-template-columns:repeat(6,1fr);gap:12px}
- .stats div:nth-child(-n+2){grid-column:span 3}.stats div:nth-child(n+3){grid-column:span 2}
- .stats dd{font-size:23px}
- #pad{grid-template-columns:1fr 1fr;gap:14px;padding:14px}
- #pad .mid{grid-column:1/-1;grid-row:2}
- .keys{grid-template-columns:1fr 1fr}
-}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><h1>The Amazing Race</h1><div id="status" role="status">Ready</div></header>
+<div class="curb"></div>
+<header>
+ <h1>The Amazing Race</h1>
+ <div class="link"><div id="link" role="status">Connecting</div><select id="source" aria-label="Car or track"></select></div>
+</header>
 <main>
- <section>
-  <div id="view"><img id="video" alt="Live camera picture with the detected center line"><div id="empty"><b>No picture yet</b>Choose a track and press Start.</div></div>
-  <dl class="stats">
-   <div><dt>Wheel</dt><dd id="wheel">50%</dd><div class="bar" id="wbar"><i id="wfill"></i></div></div>
-   <div><dt>Speed</dt><dd id="speed">0%</dd><div class="bar"><i id="sfill"></i></div></div>
-   <div><dt>Time</dt><dd id="time">0 s</dd></div>
-   <div><dt>Laps</dt><dd id="laps">–</dd></div>
-   <div><dt>Left the lane</dt><dd id="deps">–</dd></div>
-  </dl>
-  <div id="pad" class="off" hidden>
-   <div class="keys"><button type="button" data-k="left"><b>←</b>Left</button><button type="button" data-k="right"><b>→</b>Right</button></div>
-   <div class="mid">
-    <label for="limit"><span>Top speed: <kbd id="limitText">20%</kbd><span id="motor"></span></span></label><input type="range" id="limit" min="5" max="100" step="5" value="20">
-    <p class="note">Keyboard: <kbd>← →</kbd> or <kbd>A D</kbd> steer, <kbd>↑</kbd> or <kbd>W</kbd> gas, <kbd>↓</kbd> or <kbd>S</kbd> reverse, <kbd>Space</kbd> brake, <kbd>Esc</kbd> STOP. Let go and the car stops.</p>
-   </div>
-   <div class="keys"><button type="button" data-k="reverse"><b>↓</b>Reverse</button><button type="button" data-k="gas"><b>↑</b>Gas</button></div>
+ <div>
+  <div id="stage">
+   <img id="video" class="off" alt="Live camera picture with the detected center line">
+   <div id="banner"><b id="bannerTitle">Connecting</b><span id="bannerText"></span></div>
+   <div id="modeTag">Standing still</div>
+   <div id="clock"><div class="num" id="time">0.0</div><small id="laps">seconds</small></div>
+   <div class="dial" id="wheelDial"><svg viewBox="0 0 120 120" aria-hidden="true"><g id="rim" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"><circle cx="60" cy="60" r="50"/><path d="M12 62h34M74 62h34M60 74v34"/><circle cx="60" cy="62" r="13" fill="#0d0f15"/><path d="M60 5v12" stroke="#ffe11a"/></g></svg><p>Wheel <span id="wheel">50%</span></p></div>
+   <div id="keys" aria-hidden="true" hidden><kbd data-k="gas">W</kbd><kbd data-k="left">A</kbd><kbd data-k="reverse">S</kbd><kbd data-k="right">D</kbd></div>
+   <div class="dial" id="speedDial"><svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke-width="11" stroke-linecap="round"><path d="M24.6 95.4a50 50 0 1 1 70.8 0" stroke="#ffffff40"/><path id="arc" d="M24.6 95.4a50 50 0 1 1 70.8 0" stroke="#ffe11a" stroke-dasharray="235.6" stroke-dashoffset="235.6"/></g><text id="speedBig" x="60" y="74" text-anchor="middle" fill="#fff" font-family="Bahnschrift,'DIN Alternate','Roboto Condensed',sans-serif" font-weight="700" font-size="40">0</text></svg><p>Speed <span id="speed">0%</span></p></div>
+   <div id="left"></div>
   </div>
-  <div id="tunePanel" hidden>
-   <div class="row"><p class="note"><b>Auto tune</b> The car makes short moves forward, back and to the sides, and measures its motor, steering and delay by itself. It takes about half a minute. Put it on the track or a patterned floor with 1 m free on every side.</p><button type="button" id="tune">Auto tune</button></div>
-   <div id="tuneBox" hidden><p id="tuneText" role="status"></p><div class="bar"><i id="tuneBar"></i></div>
-    <table id="tuneRows" hidden><thead><tr><th>Measured</th><th>Before</th><th>Now</th></tr></thead><tbody></tbody></table></div>
-  </div>
- </section>
- <aside>
-  <fieldset id="modes"><legend>Who drives?</legend><div class="seg">
-   <input type="radio" name="mode" id="auto" value="auto" checked><label for="auto">Autonomous</label>
-   <input type="radio" name="mode" id="manual" value="manual"><label for="manual">Manual</label></div></fieldset>
-  <label for="source"><span>Track or car</span><select id="source"></select></label>
-  <label for="seconds" id="secondsRow"><span>Run time in seconds</span><input type="number" id="seconds" min="1" max="600" value="60"></label>
-  <p class="note" id="realNote" hidden>The laptop must be on the car's WiFi. Put the car on the track before you press Start.</p>
-  <div class="go"><button type="button" id="start">Start</button><button type="button" id="stop">STOP</button></div>
   <p id="err" role="alert" hidden></p>
-  <details id="adv" hidden><summary>Car settings</summary>
-   <label for="ip"><span>Car address</span><input type="text" id="ip" placeholder="from the config file"></label>
-   <label for="tmax"><span>Largest throttle byte</span><input type="text" id="tmax" placeholder="from the config file"></label></details>
-  <p class="note" id="saved" hidden></p>
+  <div class="dock">
+   <button type="button" id="goManual">Drive manually<small>Keyboard or touch</small></button>
+   <button type="button" id="goAuto">Drive by itself<small>Follows the center line</small></button>
+   <button type="button" id="stop">STOP<small>Esc or Space</small></button>
+  </div>
+  <div class="touch" id="touch"><button type="button" data-k="left"><b>←</b>Left</button><button type="button" data-k="right"><b>→</b>Right</button><button type="button" data-k="reverse"><b>↓</b>Reverse</button><button type="button" data-k="gas"><b>↑</b>Gas</button></div>
+ </div>
+ <aside>
+  <section><h2>Driving</h2>
+   <label for="limit"><span>Top speed, manual <output id="limitText">20%</output></span><input type="range" id="limit" min="5" max="100" step="5" value="20"></label>
+   <label for="seconds"><span>Autonomous run <output id="secondsText">60 s</output></span><input type="range" id="seconds" min="10" max="300" step="10" value="60"></label>
+   <p class="note">Any driving key takes over from the autonomous run. Let go and the car stops.</p>
+  </section>
+  <section><h2>Last 20 seconds</h2><canvas id="chart" role="img" aria-label="Wheel and speed over the last 20 seconds"></canvas></section>
+  <section><h2>Auto tune</h2>
+   <p class="note" id="tuneHint">The car measures its motor, steering and delay with short moves. Put it on the track with 1 m free on every side. About 45 seconds.</p>
+   <button type="button" id="tune">Start auto tune</button>
+   <p id="tuneText" role="status" hidden></p><div class="bar" hidden><i id="tuneBar"></i></div>
+   <table id="tuneRows" hidden><thead><tr><th>Measured</th><th>Before</th><th>Now</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section><h2>Connection</h2>
+   <dl><dt>Pictures per second</dt><dd id="fps">–</dd><dt>Time per picture</dt><dd id="ms">–</dd><dt>Reconnected</dt><dd id="rec">–</dd><dt id="wifiL">Laptop is on WiFi</dt><dd id="wifi">–</dd><dt id="motorL">Motor value</dt><dd id="motor">–</dd><dt>Recording</dt><dd id="dir">–</dd></dl>
+   <details id="adv" hidden><summary>Car address and motor limit</summary>
+    <label for="ip"><span>Car address</span><input type="text" id="ip" placeholder="from the config file"></label>
+    <label for="tmax"><span>Largest motor value</span><input type="text" id="tmax" placeholder="from the config file"></label>
+    <button type="button" id="reconnect">Connect with these values</button></details>
+  </section>
  </aside>
 </main>
 <script>
@@ -131,151 +151,183 @@ kbd{font:inherit;font-weight:700;color:var(--ink)}
 const $ = id => document.getElementById(id);
 const NAMES = {'sim:mat': 'Simulator: dark mat', 'sim:white': 'Simulator: white board', 'sim:mat_mirror': 'Simulator: dark mat, mirrored',
   'sim:white_mirror': 'Simulator: white board, mirrored', 'sim:oval': 'Simulator: easy oval', 'real car': 'Real car'};
-const ACTIVE = ['running', 'stopping', 'video lost - stopped'];
-let tuning = false, active = false, connecting = false, shown = false, runMode = 'auto', key = sessionStorage.driveKey || null;
+let st = null, mode = 'idle', key = sessionStorage.driveKey || null, tuning = false, pending = false, offline = false;
 
-const mode = () => document.querySelector('[name=mode]:checked').value;
-const post = (url, body, ms) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}),
-  signal: ms ? AbortSignal.timeout(ms) : undefined});
+async function post(url, body, ms = 8000) {
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(ms)});
+  return {code: r.status, ...await r.json()};
+}
 function error(text) { $('err').textContent = text || ''; $('err').hidden = !text; }
-const driving = () => active && runMode === 'manual' && !!key;
+const mine = () => mode === 'manual' && !!key;                   // this page is steering
 
-function layout() {
-  const m = active ? runMode : mode(), real = $('source').value === 'real car';
-  $('pad').hidden = $('tunePanel').hidden = m !== 'manual';
-  $('pad').classList.toggle('off', !driving());
-  $('secondsRow').hidden = m === 'manual';
-  $('tune').disabled = !driving() || tuning;
-  $('adv').hidden = $('realNote').hidden = !real;
-  $('start').disabled = active || connecting;
-  $('start').textContent = connecting ? 'Connecting…' : 'Start';
-  for (const e of document.querySelectorAll('aside select, aside input')) e.disabled = active || connecting;
+/* ---- connection: made once, kept for ever ---- */
+async function connect() {
+  error(); held.clear(); key = null; mode = 'idle'; $('banner').hidden = false; $('bannerTitle').textContent = 'Connecting'; $('bannerText').textContent = '';
+  localStorage.source = $('source').value; document.activeElement.blur();
+  try { const r = await post('/api/connect', {source: $('source').value, ip: $('ip').value.trim(), throttle_max: $('tmax').value.trim()}, 20000); if (r.error) error(r.error); }
+  catch { error('The laptop program does not answer.'); }
 }
-function showVideo() { $('video').src = '/stream.mjpg?' + Date.now(); $('empty').hidden = true; shown = true; }
+$('source').onchange = $('reconnect').onclick = connect;
+const video = () => { $('video').src = '/stream.mjpg?' + Date.now(); };
+$('video').onerror = () => setTimeout(video, 1000);
 
-/* ---- start and stop ---- */
-$('start').onclick = async () => {
-  error(); release(); connecting = true; layout();
+/* ---- how to drive ---- */
+async function drive(m) {
+  if (pending) return false;
+  pending = true; error(); document.activeElement.blur();
   try {
-    const m = mode(), r = await (await post('/api/start', {source: $('source').value, mode: m, seconds: +$('seconds').value || 60,
-      ip: $('ip').value.trim(), throttle_max: $('tmax').value.trim()})).json();
-    if (r.error) error(r.error);
-    else { key = sessionStorage.driveKey = r.key; seq = 0; active = true; runMode = m; showVideo(); document.activeElement.blur(); }
-  } catch { error('The laptop program does not answer.'); }
-  connecting = false; layout();
-};
-async function stopRun() {
-  release();
-  try { await post('/api/stop'); } catch { error('STOP did not reach the laptop. Switch the car off.'); }
+    const r = await post('/api/mode', {mode: m, seconds: +$('seconds').value});
+    if (r.error) { error(r.error); return false; }
+    key = sessionStorage.driveKey = r.key; seq = 0; mode = m; wheel = 50; speed = 0;
+    return true;
+  } catch { error('The laptop program does not answer.'); return false; }
+  finally { pending = false; layout(); }
 }
-$('stop').onclick = stopRun;
+async function stopCar() {
+  held.clear(); wheel = 50; speed = 0; paint();
+  try { const r = await post('/api/stop'); if (r.error) error(r.error); mode = 'idle'; } catch { error('STOP did not reach the laptop. Switch the car off.'); }
+  layout();
+}
+$('goManual').onclick = () => drive('manual');
+$('goAuto').onclick = () => drive('auto');
+$('stop').onclick = stopCar;
 
 /* ---- manual driving: held keys and buttons -> Wheel, Speed ---- */
-const KEYS = {ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas',
-  ArrowDown: 'reverse', KeyS: 'reverse', Space: 'brake'};           // e.code: works with a Hebrew keyboard layout too
-const held = new Map();                                          // what is held -> action
+const KEYS = {ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'reverse', KeyS: 'reverse'};   // e.code: works with a Hebrew keyboard layout too
+const held = new Map();
 let wheel = 50, speed = 0, seq = 0, busy = false, again = false, fails = 0;
-
-const on = a => [...held.values()].includes(a);
-const direction = () => on('brake') ? 0 : on('gas') - on('reverse');          // 1 forward, -1 backward, 0 stop
+const on = a => [...held.values()].includes(a), direction = () => on('gas') - on('reverse');
 function press(id, action) {
   held.set(id, action); changed();
-  if (tuning) post('/api/tune', {key, stop: true}).catch(() => stopRun());      // even a short tap or the brake ends auto tune
+  if (tuning) post('/api/tune', {key, stop: true}).catch(stopCar);              // even a short tap ends auto tune
+  else if (mode === 'auto') drive('manual');                                    // a driving key takes over
 }
 function letGo(id) { if (held.delete(id)) changed(); }
-function release() { held.clear(); wheel = 50; speed = 0; paint(); if (driving()) send(); }
+function release() { held.clear(); wheel = 50; changed(); }
 function paint() { for (const b of document.querySelectorAll('[data-k]')) b.classList.toggle('on', on(b.dataset.k)); }
-function changed() { paint(); if (!direction() || speed * direction() < 0) speed = 0; if (driving()) send(); }
-
+function changed() { paint(); if (!direction() || speed * direction() < 0) speed = 0; if (mine()) send(); }
 async function send() {
   if (busy) { again = true; return; }                            // one request at a time, always with the newest values
   busy = true;
-  try {
-    const r = await post('/api/drive', {key, wheel, speed, seq: ++seq}, 300);
-    fails = 0;
-    if (r.status === 409) { key = null; layout(); }
-  } catch { if (++fails === 5) error('Connection is too slow. The car stops by itself.'); }
+  try { const r = await post('/api/drive', {key, wheel, speed, seq: ++seq}, 300); fails = 0; if (r.code === 409) key = null; }
+  catch { if (++fails === 5) error('The connection to the laptop is too slow. The car stops by itself.'); }
   busy = false;
-  if (again) { again = false; send(); }
+  if (again) { again = false; if (mine()) send(); }
 }
 setInterval(() => {                                              // 20 times a second: move smoothly towards what is held
-  if (!driving()) return;
+  if (!mine()) return;
   const target = 50 + 50 * (on('right') - on('left')), step = target === 50 ? 20 : 10;
   wheel += Math.max(-step, Math.min(step, target - wheel));
   speed = direction() * Math.min(+$('limit').value, Math.abs(speed) + 5);
   send();
 }, 50);
-
-const typing = e => e.target.matches('input:not([type=radio]):not([type=range]), select, textarea');
+const typing = e => e.target.matches('input[type=text], select');
 addEventListener('keydown', e => {
-  if (e.code === 'Escape' && active) { e.preventDefault(); stopRun(); return; }
-  if (!driving() || !KEYS[e.code] || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape' || (e.code === 'Space' && mode !== 'idle' && !typing(e))) { e.preventDefault(); if (!e.repeat) stopCar(); return; }
+  if (mode === 'idle' || !KEYS[e.code] || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
   if (!e.repeat) press(e.code, KEYS[e.code]);
 });
-addEventListener('keyup', e => { if (KEYS[e.code]) { if (driving()) e.preventDefault(); letGo(e.code); } });
+addEventListener('keyup', e => { if (e.code === 'Space' && !typing(e)) e.preventDefault(); if (KEYS[e.code]) letGo(e.code); });
 addEventListener('blur', release);
 document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
-for (const b of document.querySelectorAll('[data-k]')) {
-  b.onpointerdown = e => { if (!driving()) return; e.preventDefault(); b.setPointerCapture(e.pointerId); press('p' + e.pointerId, b.dataset.k); };
+for (const b of document.querySelectorAll('.touch button')) {
+  b.onpointerdown = e => { if (mode === 'idle') return; e.preventDefault(); b.setPointerCapture(e.pointerId); press('p' + e.pointerId, b.dataset.k); };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => letGo('p' + e.pointerId);
   b.oncontextmenu = e => e.preventDefault();
 }
 $('limit').oninput = () => { $('limitText').textContent = $('limit').value + '%'; };
+$('seconds').oninput = () => { $('secondsText').textContent = $('seconds').value + ' s'; };
 
 /* ---- auto tune ---- */
-const LABELS = {throttle_start: 'Motor starts to move at', throttle_max: 'Motor value for 100%', manual_throttle_max: null, steer_reversed: 'Steering is reversed',
-  delay_s: 'Delay (s)', full_speed: 'Top speed (camera heights/s)', full_steer_deg: 'Largest wheel angle (°)', steer_trim: 'Wheel offset (%)',
-  speed_max: 'Speed on straights (%)', speed_min: 'Speed in curves (%)'};
+const LABELS = {throttle_start: 'Motor starts at', throttle_max: 'Motor at 100%', manual_throttle_max: null, steer_reversed: 'Steering reversed', delay_s: 'Delay (s)',
+  full_speed: 'Top speed', full_steer_deg: 'Wheel angle (°)', steer_trim: 'Wheel offset (%)', speed_max: 'On straights (%)', speed_min: 'In curves (%)'};
 $('tune').onclick = async () => {
-  error(); release(); document.activeElement.blur();
-  try { const r = await (await post('/api/tune', {key})).json(); if (r.error) error(r.error); else tuning = true; } catch { error('The laptop program does not answer.'); }
-  layout();
+  if (!mine() && !await drive('manual')) return;
+  await new Promise(r => setTimeout(r, 250));                    // the car must hear from this page first
+  try { const r = await post('/api/tune', {key}); if (r.error) error(r.error); } catch { error('The laptop program does not answer.'); }
 };
 function showTune(t) {
-  tuning = !!(active && t && t.active);
-  $('tuneBox').hidden = !t;
+  tuning = !!(t && t.active);
+  const res = t && t.result, rows = res ? res.rows.filter(r => LABELS[r[0]] !== null) : [];
+  $('tuneText').hidden = !t; $('tuneBar').parentNode.hidden = !tuning; $('tuneRows').hidden = !rows.length;
   if (!t) return;
-  $('tuneText').textContent = t.active ? t.text + '… Press any driving key to stop.' : t.error || (t.result ? (t.result.saved
-    ? 'Done. Saved for the real car. Press STOP, then Start, to use the new values.' : 'Done. This was the simulator, so nothing was saved.') : '');
-  $('tuneText').classList.toggle('bad', !!t.error);
-  $('tuneBar').style.width = t.percent + '%'; $('tuneBar').parentNode.hidden = !t.active;
-  const rows = t.result ? t.result.rows.filter(r => LABELS[r[0]] !== null) : [];
-  $('tuneRows').hidden = !rows.length;
+  $('tuneText').textContent = tuning ? t.text + '… Any driving key stops it.' : t.error || (res ? (res.saved ? 'Done and saved. The new values are in use.' : 'Done. This is the simulator, so nothing was saved.') : '');
+  $('tuneText').classList.toggle('bad', !!t.error); $('tuneBar').style.width = t.percent + '%';
   $('tuneRows').tBodies[0].replaceChildren(...rows.map(r => { const tr = document.createElement('tr');
     [LABELS[r[0]] || r[0], r[1], r[2]].forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); }); return tr; }));
 }
 
-/* ---- status ---- */
-const TEXT = {idle: 'Ready', stopping: 'Stopping', stopped: 'Stopped', finished: 'Finished', error: 'Stopped by an error',
-  'video lost - stopped': 'No picture: car stopped'};
-async function poll() {
-  try {
-    const s = await (await fetch('/api/status', {signal: AbortSignal.timeout(2000)})).json();
-    active = ACTIVE.includes(s.status); if (active) runMode = s.mode;
-    if (active && !shown) showVideo();
-    if (!active) { shown = false; if (held.size) release(); }
-    const w = Math.round(s.wheel), v = Math.round(s.speed);
-    $('wheel').textContent = w + '%'; $('speed').textContent = v + '%';
-    $('wfill').style.left = Math.min(w, 50) + '%'; $('wfill').style.width = Math.abs(w - 50) + '%'; $('sfill').style.width = Math.abs(v) + '%';
-    $('motor').textContent = active && s.throttle ? ' (motor value now ' + s.throttle + ')' : '';
-    $('time').textContent = Math.floor(s.seconds) + ' s';
-    $('laps').textContent = s.laps ?? '–'; $('deps').textContent = s.departures ?? '–';
-    const lost = s.status === 'running' && s.mode === 'auto' && s.frames > 0 && !s.lane_found;
-    $('status').textContent = lost ? 'Line not visible' : s.status === 'running' ? (s.mode === 'manual' ? 'You are driving' : 'Driving by itself') : TEXT[s.status] || s.status;
-    $('status').dataset.s = lost || ['error', 'video lost - stopped'].includes(s.status) ? 'bad' : active ? 'run' : '';
-    if (active && runMode === 'manual' && !key) $('status').textContent = 'Driven from another page';
-    if (s.error) error(s.error);
-    showTune(s.tune);
-    if (tuning) $('status').textContent = 'Auto tune';
-    $('saved').hidden = !s.dir; $('saved').textContent = s.dir ? (active ? 'Recording to ' : 'Saved in ') + s.dir : '';
-  } catch { $('status').textContent = 'No connection to the laptop'; $('status').dataset.s = 'bad'; }
-  layout();
-  setTimeout(poll, 250);
+/* ---- chart ---- */
+const past = [];
+function chart() {
+  const c = $('chart'), w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1, g = c.getContext('2d'), now = performance.now();
+  if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  while (past.length && now - past[0][0] > 20000) past.shift();
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const right = w - 58, y = v => h - 8 - v / 100 * (h - 16);
+  g.strokeStyle = '#363d52'; g.lineWidth = 1;
+  for (const v of [0, 50, 100]) { g.beginPath(); g.moveTo(0, y(v)); g.lineTo(right, y(v)); g.stroke(); }
+  const ends = [1, 2].map(k => {
+    g.strokeStyle = k === 1 ? '#fff' : '#ffe11a'; g.lineWidth = 2.5; g.beginPath();
+    past.forEach((p, i) => { const x = right - (now - p[0]) / 20000 * right; i ? g.lineTo(x, y(p[k])) : g.moveTo(x, y(p[k])); });
+    g.stroke(); return past.length ? y(past.at(-1)[k]) : y(k === 1 ? 50 : 0);
+  });
+  if (Math.abs(ends[0] - ends[1]) < 16) { const m = (ends[0] + ends[1]) / 2, s = ends[0] <= ends[1] ? 8 : -8; ends[0] = m - s; ends[1] = m + s; }
+  g.font = '600 14px "Segoe UI",system-ui,sans-serif'; g.textBaseline = 'middle';
+  ['Wheel', 'Speed'].forEach((t, i) => { g.fillStyle = i ? '#ffe11a' : '#fff'; g.fillText(t, right + 8, Math.max(9, Math.min(h - 9, ends[i]))); });
 }
-for (const e of document.querySelectorAll('[name=mode], #source')) e.onchange = layout;
-fetch('/api/sources').then(r => r.json()).then(list => { $('source').replaceChildren(...list.map(x => new Option(NAMES[x] || x, x))); layout(); });
-poll();
+
+/* ---- status ---- */
+const ENDED = {finished: 'Run finished', stopped: 'Standing still', error: 'Stopped by an error', 'video lost': 'Stopped: picture lost'};
+function layout() {
+  const link = st ? st.link.state : 'none', ready = link === 'connected' && !offline, real = $('source').value === 'real car';
+  $('goManual').disabled = $('goAuto').disabled = !ready || pending; $('tune').disabled = !ready || pending || tuning;
+  $('goManual').classList.toggle('on', mode === 'manual'); $('goAuto').classList.toggle('on', mode === 'auto');
+  $('keys').hidden = mode !== 'manual'; $('touch').classList.toggle('show', mode === 'manual' && matchMedia('(pointer:coarse),(max-width:640px)').matches);
+  $('adv').hidden = $('wifiL').hidden = $('wifi').hidden = $('motorL').hidden = $('motor').hidden = !real;
+}
+function show(s) {
+  st = s; mode = pending ? mode : s.mode;
+  const l = s.link, lost = l.state !== 'connected';
+  $('link').dataset.s = l.state; $('link').textContent = {connected: 'Connected', connecting: 'Connecting', lost: 'Reconnecting', none: 'Not connected'}[l.state];
+  $('video').classList.toggle('off', lost); $('banner').hidden = !lost;
+  if (lost) {
+    const wrong = l.wifi && !/FPV|CAR/i.test(l.wifi);
+    $('bannerTitle').textContent = l.state === 'lost' ? 'Picture lost. Connecting again' : l.state === 'none' ? 'Choose a car or a track' : 'Looking for the car';
+    $('bannerText').textContent = l.state === 'none' ? '' : wrong ? `The laptop is on the WiFi "${l.wifi}". Choose the car's WiFi (WL_FPV_CAR…) in Windows.`
+      : 'Is the car switched on and close to the laptop? You do not need to press anything, it connects by itself.';
+  }
+  const w = Math.round(s.wheel), v = Math.round(s.speed);
+  $('wheel').textContent = w + '%'; $('speed').textContent = v + '%'; $('speedBig').textContent = Math.abs(v);
+  $('rim').style.transform = `rotate(${(w - 50) * 1.8}deg)`; $('arc').style.strokeDashoffset = 235.6 * (1 - Math.abs(v) / 100);
+  past.push([performance.now(), w, Math.abs(v)]); chart();
+  const noLine = s.mode === 'auto' && s.frames > 5 && !s.lane_found;
+  $('modeTag').textContent = tuning ? 'Auto tune' : noLine ? 'Line not visible' : s.mode === 'auto' ? 'Driving by itself' : s.mode === 'manual' ? (key ? 'You are driving' : 'Driven from another page')
+    : s.lane_found && !lost ? 'Ready, line found' : ENDED[s.status] || 'Standing still';
+  $('modeTag').dataset.m = s.mode || 'idle'; $('modeTag').classList.toggle('bad', noLine || ['error', 'video lost'].includes(s.status) && s.mode === 'idle');
+  $('time').textContent = (s.seconds || 0).toFixed(1);
+  $('laps').textContent = s.laps == null ? 'seconds' : `${s.laps} ${s.laps === 1 ? 'lap' : 'laps'}${s.lap_times.length ? ', best ' + Math.min(...s.lap_times) + ' s' : ''}, off track ${s.departures}`;
+  $('left').style.width = s.mode === 'auto' && s.limit ? Math.min(100, s.seconds / s.limit * 100) + '%' : 0;
+  $('fps').textContent = l.fps || '–'; $('ms').textContent = s.process_ms ? Math.round(s.process_ms) + ' ms' : '–'; $('rec').textContent = (l.reconnects || 0) + ' times';
+  $('wifi').textContent = l.wifi || 'unknown'; $('motor').textContent = s.throttle || '–'; $('dir').textContent = s.dir || '–';
+  $('tuneHint').classList.toggle('need', l.tuned === false); $('tune').textContent = l.tuned === false ? 'Start auto tune (do this first)' : 'Start auto tune';
+  showTune(s.tune);
+  if (s.error) error(s.error);
+}
+async function poll() {
+  try { show(await (await fetch('/api/status', {signal: AbortSignal.timeout(2000)})).json()); if (offline) { offline = false; video(); if (st.link.state === 'none') connect(); } }
+  catch { offline = true; mode = 'idle'; $('link').dataset.s = 'lost'; $('link').textContent = 'The program on the laptop is not running'; $('video').classList.add('off'); }
+  layout(); setTimeout(poll, 120);
+}
+async function begin() {
+  let list;
+  try { list = await (await fetch('/api/sources')).json(); st = await (await fetch('/api/status')).json(); } catch { setTimeout(begin, 1000); return; }
+  $('source').replaceChildren(...list.map(x => new Option(NAMES[x] || x, x)));
+  $('source').value = st.source || (list.includes(localStorage.source) ? localStorage.source : 'real car');
+  video(); if (!st.source) connect(); poll();
+}
+begin();
 }
 </script>
 </body>

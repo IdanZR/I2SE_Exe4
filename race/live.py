@@ -18,20 +18,24 @@ from .car import CarInterface
 from .config import SafetyConfig, load_safety
 from .driver import Driver
 from .logger import RunLogger
-from .overlay import draw_overlay
+from .overlay import draw_line, draw_numbers
 from .vision import LaneResult
 
 
 class LiveDriver:
     def __init__(self, get_frame, car: CarInterface, cfg_path="configs/config.yaml", fps=25.0, size=(640, 360),
-                 out_root="runs", name=None, safety: SafetyConfig | None = None, on_close=None, paced=True, manual=None):
+                 out_root="runs", name=None, safety: SafetyConfig | None = None, on_close=None, paced=True, manual=None,
+                 end_if_lost_s=None):
         """get_frame() -> (frame or None, age_s); the same frame object is never processed twice.
         paced: wait 1/fps between frames (simulator). A real camera sets the pace itself: paced=False.
+        end_if_lost_s: end the run when the camera was gone for so long, so the car never drives off by itself later.
         manual: a ManualControl; its commands drive the car and the detected line is only shown."""
         self.get_frame, self.car, self.fps, self.size = get_frame, car, float(fps), size
         self.cfg_path, self.out_root, self.name = cfg_path, out_root, name
         self.safety = safety or load_safety(cfg_path)
         self.on_close, self.paced, self.manual = on_close, paced, manual
+        self.end_if_lost_s = end_if_lost_s
+        self.released = threading.Event()        # set as soon as this run no longer touches the car
         self.tuner = self._tune_done = self._range = None       # auto tune, see start_tune
         self._stop = threading.Event()
         self._thread = None
@@ -107,11 +111,12 @@ class LiveDriver:
                 return
             t, frame, lane, wheel, speed = job
             try:
-                over = draw_overlay(frame, lane, wheel, speed)
+                line = draw_line(frame, lane)
+                small = cv2.resize(line, (854, int(854 * line.shape[0] / line.shape[1])), interpolation=cv2.INTER_AREA)
+                over = draw_numbers(line, lane, wheel, speed)
                 if (over.shape[1], over.shape[0]) != tuple(self.size):
                     frame, over = cv2.resize(frame, self.size), cv2.resize(over, self.size)
                 log.write(frame, over, wheel, speed, t)
-                small = cv2.resize(over, (640, int(640 * over.shape[0] / over.shape[1])))
                 ok, buf = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 70])
                 if ok:
                     with self._lock:
@@ -132,7 +137,7 @@ class LiveDriver:
             saver = threading.Thread(target=self._save_loop, args=(jobs, log), daemon=True)
             saver.start()
             t_start = next_t = time.monotonic()
-            last_frame, last_sent, t_first = None, 0.0, None
+            last_frame, last_sent, t_first, seen = None, 0.0, None, t_start
             self.car.open()
             while not self._stop.is_set():
                 now = time.monotonic()
@@ -145,11 +150,15 @@ class LiveDriver:
                 if frame is None or age > sf.video_timeout_s:
                     if tuning:
                         self.tuner.cancel("Stopped: the camera picture was lost.")
+                    if self.end_if_lost_s and now - seen > self.end_if_lost_s:
+                        status = "video lost"
+                        break
                     driver.reset()
                     self.car.send(50, 0)
                     self._set(status="video lost - stopped", wheel=50.0, speed=0.0, seconds=now - t_start)
                     time.sleep(hb)
                     continue
+                seen = now
                 if frame is last_frame:              # nothing new yet: only keep the car's heartbeat alive
                     wheel, speed = (self._tune_command() if tuning else self.manual.get()) if self.manual else (self.car.last.wheel, self.car.last.speed)
                     back = speed < 0 if self.manual else self.car.last.reverse
@@ -196,6 +205,8 @@ class LiveDriver:
             try:
                 self.car.close()                     # first of all, stop the car
             finally:
+                self._set(status=status, wheel=50.0, speed=0.0)
+                self.released.set()
                 if saver:
                     jobs.put(None)
                     saver.join(30)

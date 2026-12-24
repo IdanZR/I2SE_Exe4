@@ -37,6 +37,11 @@ def test_true_values_are_found(track):
     assert not r["reversed"]
 
 
+def test_a_very_late_car_is_measured():
+    t = tune("mat", 10, cmd_delay_frames=15)            # 0.6 s, as bad as the first recordings of the real car
+    assert t.error is None and 0.58 < t.result["delay"] < 0.70
+
+
 def test_reversed_steering_is_noticed():
     t = tune("mat", 0, reverse_steering=True)
     assert t.error is None and t.result["reversed"]

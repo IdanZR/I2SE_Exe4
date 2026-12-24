@@ -36,10 +36,9 @@ class UdpCar(CarInterface):
                  throttle_start=CENTER, steer_reversed=False, sock: socket.socket | None = None):
         super().__init__()
         self.addr = (ip, int(port))
-        if steer_reversed:
-            steer_min, steer_max = steer_max, steer_min
         self.kw = dict(steer_min=int(steer_min), steer_max=int(steer_max), throttle_max=int(throttle_max),
                        throttle_start=int(throttle_start))
+        self.set_steering(steer_reversed)
         self.sock = sock
 
     def set_range(self, start, top):
@@ -48,11 +47,18 @@ class UdpCar(CarInterface):
         self.kw.update(throttle_start=int(start), throttle_max=int(top))
         return old
 
+    def set_steering(self, reversed_):
+        low, high = sorted((self.kw["steer_min"], self.kw["steer_max"]))
+        self.kw.update(steer_min=high if reversed_ else low, steer_max=low if reversed_ else high)
+
     def _open(self):
         self.sock = self.sock or socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     def _transmit(self, cmd: Command):
-        self.sock.sendto(build_packet(cmd.wheel, cmd.speed, reverse=cmd.reverse, **self.kw), self.addr)
+        try:
+            self.sock.sendto(build_packet(cmd.wheel, cmd.speed, reverse=cmd.reverse, **self.kw), self.addr)
+        except OSError:                                      # no network right now: the picture is gone too, which stops
+            pass                                             # the run (see race/live.py). Keep trying.
 
     def _close(self):
         for _ in range(9):                                   # UDP may drop packets: repeat the stop (close sent one)

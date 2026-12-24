@@ -16,7 +16,7 @@ from .motion import FloorMotion
 
 STEPS = [4, 6, 8, 11, 15, 20, 27, 36, 48, 64, 85, 110, 127]
 ENOUGH_SPEED = 5.5        # camera heights per second (21 cm/s). Much faster than this the floor can no longer be tracked
-WEAVE_SPEED = 3.5
+WEAVE_SPEED = 2.5
 WEAVE = [(20, 0.5), (80, 1.0), (20, 0.5)]
 NO_FLOOR = "The camera cannot measure the floor here. Use the track or a floor with a pattern, and more light."
 
@@ -67,12 +67,12 @@ class AutoTuner:
         for i, power in enumerate(STEPS):
             self.text, self.percent = f"Finding the motor power (step {i + 1})", 5 + 5 * i
             t0 = self._t
-            yield from self._hold(50, power, 0.7)
-            yield from self._hold(50, 0, 0.5)
+            yield from self._hold(50, power, 0.8)
+            yield from self._hold(50, 0, 0.7)
+            yield from self._hold(50, -power, 0.8)       # back to where it came from
+            yield from self._hold(50, 0, 0.7)
             speed = self._speed(t0, self._t)
-            yield from self._hold(50, -power, 0.7)       # back to where it came from
-            yield from self._hold(50, 0, 0.5)
-            if speed is None or (speeds and speed < 0.9 * speeds[-1][1] and speeds[-1][1] > 1.5):
+            if speed is None or (speeds and speed < 1.1 * speeds[-1][1] and speeds[-1][1] > 1.5):
                 break                                    # too fast for the camera: this push does not count
             speeds.append((power, speed))
             if speed >= ENOUGH_SPEED:
@@ -87,18 +87,19 @@ class AutoTuner:
             yield from self._hold(20, 0, 0.3)            # let the wheels turn before the car starts
             for wheel, seconds in WEAVE:
                 yield from self._hold(wheel, sign * power, seconds)
-            yield from self._hold(50, 0, 0.5)
+            yield from self._hold(50, 0, 0.7)
             self.percent += 10
-        self.result = {**motor, **self._fit_steering(t0)}
+        self.result = {**motor, **self._fit_steering(t0, motor)}
 
     # -- the sums ------------------------------------------------------------------
     def _speed(self, t0, t1):
-        """Fastest steady speed (over 0.2 s) between t0 and t1, or None if it could not be seen."""
+        """Steady speed of a push forward and back, or None if it could not be seen."""
         r = np.array([x for x in self.rows if t0 < x[0] <= t1])
         if len(r) < 8 or np.isnan(r[:, 2]).mean() > 0.25:
             return None
         r = r[~np.isnan(r[:, 2])]
-        return max(r[i:i + 5, 2].sum() / r[i:i + 5, 1].sum() for i in range(len(r) - 4))
+        v = np.abs(r[:, 2] / r[:, 1])
+        return float(np.median(v[v > 0.8 * np.percentile(v, 90)]))
 
     @staticmethod
     def _fit_motor(speeds):
@@ -115,18 +116,24 @@ class AutoTuner:
             raise TuneError("More power did not make the car faster. Did it hit something?")
         return {"gain": float(gain), "zero": float(np.clip(-shift / gain, 0, s[0, 0]))}
 
-    def _fit_steering(self, t0):
+    def _fit_steering(self, t0, motor):
         """wheel angle = full * (wheel % - 50 - trim) / 50, seen `delay` seconds after the command."""
         r = np.array([x for x in self.rows if x[0] > t0])
-        r = r[np.abs(r[:, 2]) > 0.3 * WEAVE_SPEED * r[:, 1]]                      # only while driving (drops NaN too)
-        if len(r) < 35:
-            raise TuneError(NO_FLOOR)
-        angle = np.degrees(np.arctan(self.wheelbase * r[:, 3] / r[:, 2]))
-        t, wheel = np.array([(s[0], s[1]) for s in self.sent]).T
+        t, wheel, power = np.array(self.sent).T
         area = np.r_[0, np.cumsum(wheel[:-1] * np.diff(t))]                       # integral of the wheel command
+        forward = np.sign(power) * np.maximum(np.abs(power) - motor["zero"], 0) * motor["gain"]
+        way = np.r_[0, np.cumsum(forward[:-1] * np.diff(t))]                      # integral of the expected speed
+        all_rows = r[~np.isnan(r[:, 3])]
         best = None
-        for delay in np.arange(0.0, 0.5, 0.01):
-            a, b = r[:, 0] - r[:, 1] - delay, r[:, 0] - delay
+        for delay in np.arange(0.0, 1.0, 0.01):
+            a, b = all_rows[:, 0] - all_rows[:, 1] - delay, all_rows[:, 0] - delay
+            drive = (np.interp(b, t, way) - np.interp(a, t, way)) / all_rows[:, 1]
+            on = np.abs(drive) > 0.5 * WEAVE_SPEED                                # only while the car should be driving
+            if on.sum() < 35:
+                continue
+            r, a, b = all_rows[on], a[on], b[on]
+            # The floor is noisy at single pictures; the expected speed of the measured motor is smoother.
+            angle = np.degrees(np.arctan(self.wheelbase * r[:, 3] / r[:, 1] / drive[on]))
             u = (np.interp(b, t, area) - np.interp(a, t, area)) / r[:, 1] - 50
             w = np.ones(len(u))
             for _ in range(4):                                                    # wrong pictures count little
@@ -136,6 +143,8 @@ class AutoTuner:
             cost = np.minimum(np.abs(e), 15).mean()
             if best is None or cost < best[0]:
                 best = cost, delay, k, shift, abs(np.corrcoef(u, angle)[0, 1])
+        if best is None:
+            raise TuneError(NO_FLOOR)
         _, delay, k, shift, fit = best
         full = abs(k) * 50
         if fit < 0.7 or not 5 < full < 60:

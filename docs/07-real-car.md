@@ -12,19 +12,20 @@ delay, and it is too weak for the vision. (Optional extra: a physical START / ST
 
 ## The easy way: Auto tune
 
-1. `python -m web.app`, choose **Manual** and **Real car**, Start.
-2. Put the car on the track (or a floor with a clear pattern) with 1 m free on every side. Press **Auto tune**.
-3. For about half a minute the car makes short pushes forward and back, then a slow weave. **Any driving key, `Space`, STOP or closing
+1. `python -m web.app`, open the page, choose **Real car** and wait for the picture.
+2. Put the car on the track (or a floor with a clear pattern) with 1 m free on every side. Press **Start auto tune**.
+3. For about 45 seconds the car makes short pushes forward and back, then a slow weave. **Any driving key, `Space`, STOP or closing
    the page ends it at once.**
 4. The page shows the measured values. They are saved in `configs/real_car.yaml` and used only for the real car, by the web page and by
-   `scripts.drive_real`. Press STOP and Start to use them. Delete the file to go back.
+   `scripts.drive_real`, right away. Delete the file to go back.
 
 It measures: where the motor starts to move, how strong it is, how far the wheels turn, whether they are crooked or reversed, and the delay.
 The speed is measured up to about 20-25 cm/s, because the camera cannot follow the floor much faster. Higher speeds are **calculated** from
 that, so drive the first autonomous lap with a hand near the car. How it works: `race/autotune.py`, `race/motion.py`.
 
 It was tested with simulated cars (slow, fast, reversed, crooked, late): the values were right within about 15 %, and cars that left the lane
-before it drove clean laps afterwards. Not yet tested on the real car.
+before it drove clean laps afterwards. On the real car a first version ran on shiny home tiles and could not measure the steering, because the picture was 0.8 s old
+and the floor nearly empty. Both were improved afterwards (the turn is now taken from the background). The new version still has to be tried.
 
 ## Measuring by hand, in this order
 
@@ -37,7 +38,7 @@ Wrong values cost speed, and very wrong values make the car leave the lane. This
 | 2. Wheels in the air: do they turn left at Wheel 0, right at 100? | `python -m scripts.car_check steer` | - |
 | 3. On the floor: at which printed byte does the car start to move? | `python -m scripts.car_check speed --max-speed 100` | `car.throttle_start` |
 | 4. Too slow at 100? Raise in small steps (`0x8E`, `0x92`, ...) and repeat step 3 | `--throttle-max 0x8E` | `car.throttle_max` |
-| or: find both values while driving by hand: the web page shows the motor value | `python -m web.app`, **Manual** | `car.throttle_start`, `car.throttle_max` |
+| or: find both values while driving by hand: the web page shows the motor value | `python -m web.app`, **Drive manually** | `car.throttle_start`, `car.throttle_max` |
 | 5. Real speed * | `python -m scripts.car_check distance` | `control.full_speed`, `sim.max_speed_mps` |
 | 6. Real steering * | `python -m scripts.car_check circle` | `control.full_steer_deg`, `sim.max_steer_deg` |
 | 7. Real delay * | `python -m scripts.latency drive` | `control.delay_s`, `sim.cmd_delay_frames` |
@@ -59,4 +60,4 @@ Then tune again for the measured car: `python -m race.tune`, and check with `pyt
 | Car runs wide in turns | lower `speed_min`; check `full_steer_deg` |
 | Car stops in the middle of the track | the line was lost for 1 s: look at the overlay video at that moment |
 | `ms/frame` above 40 | close other programs; the laptop must be on mains power |
-| "video lost - stopped" | WiFi: move the laptop closer to the track |
+| "Picture lost. Connecting again" | It repairs itself. If it happens often: laptop closer to the track, other WiFi devices off, car battery full |

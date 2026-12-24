@@ -46,17 +46,31 @@ car = make_car("http", url="http://192.168.4.1/drive")
 | 10 | throttle: 0x80 = stop, Speed 0+..100 = `car.throttle_start` .. `car.throttle_max`; below 0x80 = backwards (manual driving only) |
 | 14 | check byte: byte 9 XOR byte 10 XOR byte 11 |
 
-## Manual driving from the web page
+## The web page: one lasting connection
 
-`python -m web.app`, choose **Manual**, then Start. Arrow keys or `WASD` drive (`S` = reverse), `Space` brakes,
-`Esc` is STOP; a phone gets touch buttons. In the CSV of a manual run a negative speed means backwards.
-It is meant for testing the car and bringing it back to the track. Races use **Autonomous**: no human in the loop.
+`python -m web.app`, then open the page and choose **Real car**. The page connects once and stays connected (`race/session.py`).
+Meanwhile you choose what the car does:
 
+- **Drive manually** (testing, bringing the car back): arrow keys or `WASD`, `S` = reverse; a phone gets touch buttons.
+- **Drive by itself**: follows the center line for the chosen time. Any driving key takes over at once.
+- **STOP**, `Space` or `Esc`: stop. The connection and the live picture stay.
+- **Auto tune**: see [07-real-car.md](07-real-car.md).
+
+Every run gets its own folder: `runs/<time>_auto_...` or `runs/<time>_manual_...`. In the CSV of a manual run a negative speed means backwards.
+
+**If the picture is lost** the car gets speed 0 after 0.5 s, and the program connects again by itself (measured: about 1 s after a cut,
+2-4 s after a freeze). An autonomous run ends if the picture is gone for 2 s, so the car never drives off while somebody holds it.
+The page shows which WiFi the laptop is on: Windows likes to go back to the home WiFi.
+
+**Safety of manual driving**
 - The page sends Wheel and Speed 20 times a second. If the laptop hears nothing for 0.4 s, it sends stop.
-- Here Speed 100 % is `car.manual_throttle_max` (0xC0), much more than in autonomous driving. Start low. The page shows the motor value being sent.
-- Letting go of the gas, switching to another window or losing the camera picture also stops the car.
-- Only the page that pressed Start can drive. Any page can press STOP.
-- Manual runs are saved in `runs/<time>_manual_<track>/`, so they are not mixed up with autonomous runs. They end after 10 minutes.
+- Letting go of the keys or switching to another window stops the car.
+- Only the page that started a manual run can steer. Any page can press STOP.
+- Speed 100 % is `car.manual_throttle_max`, much more than in autonomous driving before auto tune. Start low.
+
+**Old pictures.** FFmpeg decodes with one thread per CPU core and holds back one picture per thread. On a 14-core laptop the picture was
+0.61 s old; with one thread it is 0.09 s old (`race/sources.py`). In the first recordings of the real car it moved about 0.8 s after the
+command. Measure the new delay with auto tune.
 
 ## Throttle safety
 

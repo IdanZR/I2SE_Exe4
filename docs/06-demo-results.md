@@ -23,7 +23,7 @@ Results with the default config (seed 0, 60 s, zero human input). Each run saved
 6. [ ] `python -m scripts.drive_real --seconds 20 --dry-run` prints sane packets; then without `--dry-run` on a clear track, car in reach.
 7. [ ] Lower `control.speed_max` first, raise it between runs. Per run keep the folder in `runs/real_<time>/` (the artifact trio).
 8. [ ] One full lap in under 60 s: record the lap time below. Repeat for the structured set (1 min each, different start positions / lighting).
-9. [ ] Phone page: `python -m web.app` then open `http://<computer-ip>:8765`, pick `real car`, Start / STOP.
+9. [ ] Web page: `python -m web.app`, open `http://<computer-ip>:8765`, choose **Real car**, then **Drive by itself** / **STOP**.
 
 Emergency: STOP button, Ctrl+C, closing the program, a frozen camera (> 0.5 s without a frame) or 60 s elapsed all set Speed 0.
 
