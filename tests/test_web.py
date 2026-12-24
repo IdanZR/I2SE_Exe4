@@ -149,3 +149,18 @@ def test_real_car_hears_stop_between_runs_and_does_not_drive_off_after_a_lost_pi
         s.close()
         s.run.join(20)
     assert car.last.speed == 0
+
+
+def test_pictures_come_one_by_one_before_during_and_after_a_run(page):
+    def newer(n):
+        r = page.c.get(f"/picture.jpg?after={n}")
+        assert r.status_code == 200 and r.data[:2] == b"\xff\xd8"
+        assert int(r.headers["X-Number"]) > n
+        return int(r.headers["X-Number"])
+    wait_for(lambda: page.c.get("/picture.jpg").status_code == 200)
+    n = newer(newer(0))
+    page.mode("auto", seconds=20)
+    for _ in range(5):
+        n = newer(n)
+    page.post("/api/stop")
+    newer(newer(n))

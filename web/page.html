@@ -107,7 +107,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:1
 <main>
  <div>
   <div id="stage">
-   <img id="video" class="off" alt="Live camera picture with the detected center line">
+   <canvas id="video" class="off" width="854" height="480" role="img" aria-label="Live camera picture with the detected center line"></canvas>
    <div id="banner"><b id="bannerTitle">Connecting</b><span id="bannerText"></span></div>
    <div id="modeTag">Standing still</div>
    <div id="clock"><div class="num" id="time">0.0</div><small id="laps">seconds</small></div>
@@ -168,8 +168,22 @@ async function connect() {
   catch { error('The laptop program does not answer.'); }
 }
 $('source').onchange = $('reconnect').onclick = connect;
-const video = () => { $('video').src = '/stream.mjpg?' + Date.now(); };
-$('video').onerror = () => setTimeout(video, 1000);
+
+/* ---- live picture: every picture is its own request, so a cut connection costs one picture and not the whole video ---- */
+let lastPicture = 0;
+async function pictures() {
+  let n = 0;
+  for (;;) {
+    try {
+      const r = await fetch('/picture.jpg?after=' + n, {cache: 'no-store', signal: AbortSignal.timeout(3000)});
+      if (r.status !== 200) { await new Promise(f => setTimeout(f, 100)); continue; }
+      n = +r.headers.get('X-Number');
+      const p = await createImageBitmap(await r.blob()), c = $('video');
+      if (c.width !== p.width || c.height !== p.height) { c.width = p.width; c.height = p.height; }
+      c.getContext('2d').drawImage(p, 0, 0); p.close(); lastPicture = performance.now();
+    } catch { await new Promise(f => setTimeout(f, 200)); }
+  }
+}
 
 /* ---- how to drive ---- */
 async function drive(m) {
@@ -289,13 +303,13 @@ function layout() {
 }
 function show(s) {
   st = s; mode = pending ? mode : s.mode;
-  const l = s.link, lost = l.state !== 'connected';
+  const l = s.link, late = l.state === 'connected' && performance.now() - lastPicture > 2500, lost = l.state !== 'connected' || late;
   $('link').dataset.s = l.state; $('link').textContent = {connected: 'Connected', connecting: 'Connecting', lost: 'Reconnecting', none: 'Not connected'}[l.state];
   $('video').classList.toggle('off', lost); $('banner').hidden = !lost;
   if (lost) {
     const wrong = l.wifi && !/FPV|CAR/i.test(l.wifi);
-    $('bannerTitle').textContent = l.state === 'lost' ? 'Picture lost. Connecting again' : l.state === 'none' ? 'Choose a car or a track' : 'Looking for the car';
-    $('bannerText').textContent = l.state === 'none' ? '' : wrong ? `The laptop is on the WiFi "${l.wifi}". Choose the car's WiFi (WL_FPV_CAR…) in Windows.`
+    $('bannerTitle').textContent = late ? 'Waiting for the picture' : l.state === 'lost' ? 'Picture lost. Connecting again' : l.state === 'none' ? 'Choose a car or a track' : 'Looking for the car';
+    $('bannerText').textContent = late ? 'The car is connected, but no new picture reaches this page. It keeps trying.' : l.state === 'none' ? '' : wrong ? `The laptop is on the WiFi "${l.wifi}". Choose the car's WiFi (WL_FPV_CAR…) in Windows.`
       : 'Is the car switched on and close to the laptop? You do not need to press anything, it connects by itself.';
   }
   const w = Math.round(s.wheel), v = Math.round(s.speed);
@@ -316,7 +330,7 @@ function show(s) {
   if (s.error) error(s.error);
 }
 async function poll() {
-  try { show(await (await fetch('/api/status', {signal: AbortSignal.timeout(2000)})).json()); if (offline) { offline = false; video(); if (st.link.state === 'none') connect(); } }
+  try { show(await (await fetch('/api/status', {signal: AbortSignal.timeout(2000)})).json()); if (offline) { offline = false; if (st.link.state === 'none') connect(); } }
   catch { offline = true; mode = 'idle'; $('link').dataset.s = 'lost'; $('link').textContent = 'The program on the laptop is not running'; $('video').classList.add('off'); }
   layout(); setTimeout(poll, 120);
 }
@@ -325,7 +339,7 @@ async function begin() {
   try { list = await (await fetch('/api/sources')).json(); st = await (await fetch('/api/status')).json(); } catch { setTimeout(begin, 1000); return; }
   $('source').replaceChildren(...list.map(x => new Option(NAMES[x] || x, x)));
   $('source').value = st.source || (list.includes(localStorage.source) ? localStorage.source : 'real car');
-  video(); if (!st.source) connect(); poll();
+  pictures(); if (!st.source) connect(); poll();
 }
 begin();
 }

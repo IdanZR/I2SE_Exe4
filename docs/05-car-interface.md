@@ -62,6 +62,10 @@ Every run gets its own folder: `runs/<time>_auto_...` or `runs/<time>_manual_...
 2-4 s after a freeze). An autonomous run ends if the picture is gone for 2 s, so the car never drives off while somebody holds it.
 The page shows which WiFi the laptop is on: Windows likes to go back to the home WiFi.
 
+**Why no video stream in the page.** The car's WiFi has no internet. Windows notices that after a while and changes its network state, and
+at that moment browsers cut long downloads, even from the same laptop. An endless MJPEG stream then stays black without any error, while the
+laptop still receives 25 pictures per second. So the page asks for every picture separately (`/picture.jpg`).
+
 **Safety of manual driving**
 - The page sends Wheel and Speed 20 times a second. If the laptop hears nothing for 0.4 s, it sends stop.
 - Letting go of the keys or switching to another window stops the car.

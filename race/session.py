@@ -60,7 +60,8 @@ class Session:
             raise ValueError("The largest throttle byte must be between 0x81 and 0xFF.")
         self.mode, self.run, self.manual, self.key, self.tuned = "idle", None, None, None, None
         self.wifi, self._jpeg, self._line = None, None, False
-        self._lock, self._closed = threading.RLock(), threading.Event()
+        self._picture = (0, None)                            # (number, JPEG) handed out last, see picture()
+        self._lock, self._picture_lock, self._closed = threading.RLock(), threading.Lock(), threading.Event()
         if self.real:
             cc = load_car(self.config)
             self.ip = ip or cc.ip
@@ -218,6 +219,22 @@ class Session:
         if t:
             state["tune"] = {"active": t.active and driving, "text": t.text, "percent": t.percent, "error": t.error, "result": self.tuned}
         return state, (jpg if driving and jpg else self._jpeg)
+
+    def picture(self, after=0, wait_s=1.0):
+        """-> (number, JPEG) of the newest picture as soon as its number is not `after`, or None if nothing new comes."""
+        end = time.monotonic() + wait_s
+        while not self._closed.is_set():
+            run = self.run
+            jpg = (run.snapshot()[1] if run and self._driving() else None) or self._jpeg
+            with self._picture_lock:
+                if jpg is not None and jpg is not self._picture[1]:
+                    self._picture = (self._picture[0] + 1, jpg)
+                now = self._picture
+            if now[1] is not None and now[0] != after:
+                return now
+            if time.monotonic() > end:
+                return None
+            time.sleep(0.005)
 
     def close(self):
         if self._closed.is_set():

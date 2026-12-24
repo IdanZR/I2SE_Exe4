@@ -5,11 +5,12 @@ drive by hand (keyboard or touch), let the car drive by itself, or auto tune. Th
 """
 import argparse
 import atexit
+import logging
 import threading
-import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request
+from werkzeug.serving import WSGIRequestHandler
 
 from race.session import Session
 from sim import TRACKS
@@ -96,19 +97,15 @@ def create_app(cfg_path="configs/config.yaml"):
         s = hub.session
         return jsonify(s.snapshot()[0] if s else NOTHING)
 
-    @app.get("/stream.mjpg")
-    def stream():
-        def pictures():
-            last, sent = None, 0.0
-            while True:
-                s = hub.session
-                jpg = s.snapshot()[1] if s else None
-                # repeat an old picture now and then: that is how we notice that the page is gone
-                if jpg is not None and (jpg is not last or time.monotonic() - sent > 1):
-                    last, sent = jpg, time.monotonic()
-                    yield b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg) + jpg + b"\r\n"
-                time.sleep(0.02)
-        return Response(pictures(), mimetype="multipart/x-mixed-replace; boundary=f")
+    @app.get("/picture.jpg")
+    def picture():
+        """One picture per request; waits until there is a newer one than `after`. Not an endless MJPEG stream: browsers cut
+        those silently when Windows changes its network state (the car's WiFi has no internet), and the picture stays black."""
+        s = hub.session
+        new = s.picture(request.args.get("after", 0, int)) if s else None
+        if new is None:
+            return Response(status=204)
+        return Response(new[1], mimetype="image/jpeg", headers={"X-Number": str(new[0]), "Cache-Control": "no-store"})
 
     return app
 
@@ -121,6 +118,8 @@ def main():
     a = ap.parse_args()
     app = create_app(a.config)
     atexit.register(app.config["hub"].close)                 # the last thing the car hears is "stop"
+    WSGIRequestHandler.protocol_version = "HTTP/1.1"         # keep connections open: the page asks about 50 times a second
+    logging.getLogger("werkzeug").addFilter(lambda r: "GET /picture.jpg" not in r.getMessage() and "/api/" not in r.getMessage())
     app.run(a.host, a.port, threaded=True)
 
 
