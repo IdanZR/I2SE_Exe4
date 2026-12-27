@@ -266,6 +266,19 @@ class LaneDetector:
                 best, best_score = ids, score
         if best is None:
             return None
+        if not self.dark_road:                                # the memory may begin later: take the dashes between it and the car too
+            while len(best) < 14:
+                a, b = pos[best[0]], pos[best[1]] - pos[best[0]] if len(best) > 1 else self._direction(pos[best[0]])
+                back = a - pos
+                dist = np.hypot(back[:, 0], back[:, 1])
+                turn = np.arccos(np.clip(back @ b / np.maximum(dist * np.hypot(*b), 1e-6), -1, 1))
+                ok = (dist > c.step_min) & (dist < c.step_max) & (turn < c.max_turn) & (from_car < from_car[best[0]] - 0.3)
+                ok[best] = False
+                near = next((int(k) for k in np.argsort(np.where(ok, dist + turn, np.inf))[:2]
+                             if ok[k] and not self.crosses(pos[k], a, barrier) and not self.crosses(np.array([0.0, 1.5]), pos[k], barrier)), None)
+                if near is None:
+                    break
+                best = [near, *best]
         pts = self.dashes = pos[best]
         if len(best) == 1:                                    # a single dash: use its own direction
             d = self._direction(pts[0])

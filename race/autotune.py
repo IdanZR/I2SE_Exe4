@@ -174,11 +174,11 @@ def to_config(result, car):
     return {
         "car": {"throttle_start": start, "throttle_max": top, "manual_throttle_max": top,
                 "steer_reversed": car.steer_reversed != result["reversed"], "steer_range": result.get("range", 127), "cruise": True},
-        "control": {"delay_s": round(result["delay"], 2), "full_speed": round(full, 1),
+        "control": {"delay_s": round(result["delay"] + 0.05, 2), "full_speed": round(full, 1),
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
                     # Slow in the hairpins of the pink boards: seen from above, the car turns with a radius of 9 cm at 15 cm/s, 13 cm at 23.
-                    # And aim near: it needs 1/4 s to react.
-                    "speed_max": percent(4.75), "speed_min": percent(3.9), "look": 2.4, "steer_rate": 300.0},
+                    # The weave measures a shorter delay than the videos of real laps show (0.18 against 0.23 s).
+                    "speed_max": percent(4.2), "speed_min": percent(3.6), "look": 2.8, "steer_rate": 300.0},
     }
 
 
