@@ -12,13 +12,13 @@ control:
   full_speed: 21.1
   full_steer_deg: 20.3
   steer_trim: -2.4
-  speed_max: 28.0
+  speed_max: 25.0
   speed_min: 17.5
   look: 2.8
   steer_rate: 300.0
   camera_side: 0.2
+  outside: 0.25
+  sight: 3.5
   steer_smooth: 0.45
   trim_rate: 0.3
   trim_max: 8.0
-  outside: 0.25
-  sight: 3.5

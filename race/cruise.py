@@ -11,22 +11,25 @@ from .motion import FloorMotion
 
 
 class Cruise:
-    KP, BRAKE = 1.6, 3.0          # power steps per camera height/s: too slow, too fast
-    UP, DOWN = 1.0, 3.5           # the learned power rises slowly and falls fast (steps per second, per camera height/s)
-    TURN = 5.0                    # extra power at full steering (the front wheels brake), measured with videos from above
-    LEAST, MOST = 3.0, 12.0       # the learned power stays this far above what just starts the motor: 16-25 on our car
-    AHEAD = 0.15                  # the car reacts this much later, so look at where the speed is going
-    TOP = 40                      # never more power than this
+    # Power = learned level + what the wanted speed needs + what the steering needs + a correction. Measured on the real car:
+    # 20 steps give about 12 cm/s, every cm/s more needs 0.8 steps, full steering 5 steps.
+    PER_SPEED, NORMAL = 3.0, 3.2  # power steps per camera height/s, counted from this speed (12 cm/s)
+    TURN = 5.0
+    KP, KI = 1.2, 1.5             # correction at once; learning (steps per second): the same up and down, so noise cancels out
+    LEAST, FIRST, MOST = 2.0, 6.5, 10.0      # the learned level stays this far above what just starts the motor
+    BRAKE = 3.0                   # extra when it is clearly too fast (more than 20 %)
+    AHEAD = 0.15                  # the car reacts later, so look at where the speed is going
+    TOP = 45                      # never more power than this
     READS = 0.76                  # the camera reads this share of the true speed (compared with videos from above)
-    BLIND = 1.6                   # the floor is a blur: assume at least this many times the wanted speed
+    BLIND = 1.3                   # the floor is a blur for a while: it is probably this much faster than wanted
 
     def __init__(self, fps=25.0, start=15.0, motion=None):
-        self.dt, self.start, self.motion = 1.0 / fps, float(start), motion or FloorMotion()
+        self.dt, self.start, self.motion = 1.0 / fps, max(float(start), 12.0), motion or FloorMotion()
         self.reset()
 
     def reset(self):
         self.motion.prev, self.motion.guess = None, np.zeros(3)
-        self.speed, self.base = 0.0, self.start + self.LEAST               # measured speed; slowly learned power
+        self.speed, self.base = 0.0, self.start + self.FIRST               # measured speed; slowly learned power
         self._seen, self._blind = deque(maxlen=7), 0
         self._signed = deque(maxlen=8)                        # with sign: noise of a standing car adds up to nothing
         self._speeds = deque([0.0] * 6, maxlen=6)
@@ -55,18 +58,20 @@ class Cruise:
     def power(self, target, wheel=50.0):
         """Motor power for the wanted speed, from what the last pictures showed. wheel: the steering that goes out with it, %."""
         if target <= 0:
-            self.base, self.push, self._still = min(self.base, self.start), 0.0, 0
+            self.push, self._still = 0.0, 0
             return 0.0
         v = self.speed + max(0.0, self.speed - self._speeds[0] - 1.0) / (5 * self.dt) * self.AHEAD      # speeding up: it will be faster still
-        if self._blind > 1:
+        if self._blind > 3:
             v = max(v, self.BLIND * target)
-        error = float(np.clip(target - v, -5.0, 2.5))
+        error = float(np.clip(target - v, -3.0, 3.0))
+        level = self.base + self.PER_SPEED * (target - self.NORMAL)
         # Stuck: a clear push that grows until the car moves, and is gone at once when it does.
         self._still = self._still + 1 if self.standing and not self._blind else 0
         if self._still * self.dt > 0.25:
             self.push = min(max(self.push, 5.0) + 15 * self.dt, 22.0)
         else:
             self.push = 0.0
-            self.base = float(np.clip(self.base + (self.UP if error > 0 else self.DOWN) * error * self.dt, self.start + self.LEAST, self.start + self.MOST))
+            self.base = float(np.clip(self.base + self.KI * error * self.dt, self.start + self.LEAST, self.start + self.MOST))
         turn = self.TURN * min(abs(wheel - 50) / 50, 1.0) ** 2
-        return float(np.clip(self.base + turn + self.push + (self.KP if error > 0 else self.BRAKE) * error, 0, self.TOP))
+        brake = self.BRAKE * max(0.0, v - 1.2 * target)
+        return float(np.clip(level + turn + self.push + self.KP * error - brake, 0, self.TOP))

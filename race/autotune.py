@@ -121,7 +121,9 @@ class AutoTuner:
         gain, shift = np.polyfit(s[:, 0], s[:, 1], 1)
         if gain <= 0:
             raise TuneError("More power did not make the car faster. Did it hit something?")
-        return {"gain": float(gain), "zero": float(np.clip(-shift / gain, 0, s[0, 0]))}
+        # The straight line can miss where the car really starts to move (it once said "at no power at all").
+        moves = float(np.interp(0.8, *np.array(speeds, float).T[::-1]))
+        return {"gain": float(gain), "zero": float(max(np.clip(-shift / gain, 0, s[0, 0]), moves - 6))}
 
     def _fit_steering(self, t0):
         """wheelbase * turn = speed * tan(wheel angle); the angle follows the command `delay` seconds later."""
@@ -178,7 +180,7 @@ def to_config(result, car):
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
                     # Slow in the hairpins of the pink boards: seen from above, the car turns with a radius of 9 cm at 15 cm/s, 13 cm at 23.
                     # The weave measures a shorter delay than the videos of real laps show (0.18 against 0.23 s).
-                    "speed_max": percent(5.9), "speed_min": percent(3.7), "look": 2.8, "steer_rate": 300.0,
+                    "speed_max": percent(5.3), "speed_min": percent(3.7), "look": 2.8, "steer_rate": 300.0,
                     "camera_side": 0.2, "outside": 0.25, "sight": 3.5,
                     "steer_smooth": 0.45, "trim_rate": 0.3, "trim_max": 8.0},                 # seen in the videos from above
     }
