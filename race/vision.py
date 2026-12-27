@@ -302,7 +302,20 @@ class LaneDetector:
             return None
         e = edge if turn > 0 else edge[::-1]                      # in driving direction
         parts = np.split(e, np.flatnonzero(np.linalg.norm(np.diff(e, axis=0), axis=1) > 1.0) + 1)
-        e = max(parts, key=len)                                   # the longest unbroken piece of the edge
+        if self.dark_road or self.prev is None:
+            return self._inside(max(parts, key=len), half, turn)  # the longest unbroken piece of the edge
+        best = None                                               # boards: the piece that fits the line we remember, not the next lane's
+        for part in parts:
+            p = self._inside(part, half, turn)
+            if p is not None:
+                far = np.median([point_to_path(q, self.prev) for q in p])
+                if far < 1.5 and (best is None or far < best[0]):
+                    best = far, p
+        return best and best[1]
+
+    @staticmethod
+    def _inside(e, half, turn):
+        """The line `half` a road inside one piece of the edge, or None."""
         if len(e) < 10:
             return None
         e = smooth(np.stack([cv2.blur(e[:, i:i + 1], (1, 7), borderType=cv2.BORDER_REPLICATE)[:, 0] for i in (0, 1)], 1)[::3])
