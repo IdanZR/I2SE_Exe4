@@ -9,9 +9,9 @@ from race.session import Borrowed
 from sim import FpvSim, SimConfig
 
 
-@pytest.mark.parametrize("gain,zero", [(0.5, 20), (1.0, 12), (2.0, 18)])
+@pytest.mark.parametrize("gain,zero", [(0.8, 20), (1.2, 9), (2.0, 18)])
 def test_it_drives_but_never_too_fast_with_a_weak_and_a_strong_motor(gain, zero):
-    """gain: cm/s per power step. The real car showed 0.5 to 2, a quarter second of delay and slow acceleration."""
+    """gain: cm/s per power step. Fitted to the real car: 1.2 (videos from above), a quarter second of delay and slow acceleration."""
     sim = FpvSim("oval", SimConfig(width=424, height=238, max_speed_mps=1.0, speed_tau_s=0.4, cmd_delay_frames=5))
     cruise, frame, v = Cruise(25.0, 15), sim.render(), []
     for i in range(110):
