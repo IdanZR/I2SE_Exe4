@@ -26,6 +26,7 @@ class Controller:
         self.path = None
         self.trim = self.cfg.steer_trim                              # wheel offset that drives straight; learned while driving
         self.lost_s = 0.0
+        self.seen = 0.0                                              # how far the dashes were visible in this picture
         self.measured = None                                         # speed seen by the camera (race/cruise.py), if there is one
         delay = max(1, int(round(self.cfg.delay_s / self.dt)))
         self._sent = deque([(50.0, 0.0)] * delay, maxlen=delay)      # commands the camera image does not show yet
@@ -66,7 +67,9 @@ class Controller:
         if lane.found:
             self.path = self._merge(lane.path, old) if lane.source == "dashes" else lane.path
             self.lost_s = 0.0
+            self.seen = float(np.hypot(*lane.path[-1])) if lane.source == "dashes" else 0.0
         else:
+            self.seen = 0.0
             self.lost_s += self.dt
             self.path = old
         if self.path is None:
@@ -78,7 +81,7 @@ class Controller:
 
     def _steer(self, path):
         c = self.cfg
-        p = path + [0, c.camera_ahead]                               # pure pursuit works from the rear axle
+        p = path + [-c.camera_side, c.camera_ahead]                  # pure pursuit works from the rear axle
         dist = np.hypot(p[:, 0], p[:, 1])
         near = int(np.argmin(dist))
         ahead = np.flatnonzero(dist[near:] >= c.look)
@@ -86,7 +89,13 @@ class Controller:
         if dist[i] < 0.5 * c.look or p[i, 1] < 0.5:                   # too little line left to aim at: hold the wheel
             self.speed = min(self.speed, c.speed_min)
             return
-        curve = 2 * p[i, 0] / max(dist[i], 1.0) ** 2                  # 1 / radius of the arc through that point
+        aim = p[i, 0]
+        if c.outside:                                                 # a bend is coming: go to its outer side first
+            j = min(i + 10, len(p) - 1)
+            u, v = p[i] - p[max(i - 5, 0)], p[j] - p[i]
+            ahead_bend = np.arctan2(u[1] * v[0] - u[0] * v[1], u @ v) if j > i else 0.0       # + = right
+            aim -= c.outside * float(np.clip(ahead_bend / 0.8, -1, 1))
+        curve = 2 * aim / max(dist[i], 1.0) ** 2                  # 1 / radius of the arc through that point
         steer = np.degrees(np.arctan(curve * c.wheelbase)) / c.full_steer_deg
         target = float(np.clip(50 + self.trim + 50 * c.steer_gain * steer, 0, 100))
         old = self.wheel
@@ -104,6 +113,8 @@ class Controller:
                 self.trim = float(np.clip(self.trim + c.trim_rate * self.dt * 50 * steer, -c.trim_max, c.trim_max))
         load = max(abs(self.wheel - 50 - self.trim) / 50, c.brake_gain * bend)    # 0 = straight ahead, 1 = hard turn
         want = c.speed_max - (c.speed_max - c.speed_min) * float(np.clip(load, 0, 1))
+        if self.seen < c.sight:
+            want = min(want, c.speed_min + 0.25 * (c.speed_max - c.speed_min))
         if self.lost_s > 0:
             want = min(want, c.speed_min)
         self.speed = min(want, self.speed + c.accel_per_s * self.dt)

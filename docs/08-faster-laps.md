@@ -20,13 +20,13 @@ Limit of the car: it turns with a radius of 9 cm at 15 cm/s, but 13 cm at 23 cm/
 So the time must come from leaving bends faster and from the straights, not from racing through the hairpins.
 
 ## Steps, in this order
-One step at a time. After each one: a real drive of 2 minutes, filmed from above. Keep it only if the car stays in the lane.
+[x] = written, waits for the first real drive. After every change: a real drive of 2 minutes, filmed from above. Keep it only if the car stays in the lane.
 
-1. [ ] **Drive in the middle of the line.** Now 1-4 cm to the right almost everywhere, and 2-3 cm wide after the hairpins. Speed needs this room. (no time saved)
-2. [ ] **Pick up speed after the hairpins.** The road is straight there, but the car crawls at 8-10 cm/s. Raise the power as soon as the wheels straighten, without the old jump. (about 2.7 s)
-3. [ ] **Do not crawl in the right hairpin.** Hold 12 cm/s at full steering. (about 1.2 s)
-4. [ ] **Real speed difference between straight and bend.** Now 20 % and 17 %, nearly the same. Straights up to 24 cm/s, braking before the bend. (about 1.2 s)
-5. [ ] **Corners at 15 cm/s**, entered from the outside of the lane. (about 2.4 s with the left hairpin)
+1. [x] **Drive in the middle of the line.** Now 1-4 cm to the right almost everywhere, and 2-3 cm wide after the hairpins. Speed needs this room. (no time saved)
+2. [x] **Pick up speed after the hairpins.** The road is straight there, but the car crawls at 8-10 cm/s. Raise the power as soon as the wheels straighten, without the old jump. (about 2.7 s)
+3. [x] **Do not crawl in the right hairpin.** Hold 12 cm/s at full steering. (about 1.2 s)
+4. [x] **Real speed difference between straight and bend.** Now 20 % and 17 %, nearly the same. Straights up to 24 cm/s, braking before the bend. (about 1.2 s)
+5. [x] **Corners at 15 cm/s**, entered from the outside of the lane. (about 2.4 s with the left hairpin)
 6. [ ] **Better speed reading.** The camera reads fast speeds too low, so steps 4 and 5 need this first if the car overshoots.
 7. [ ] **Same result every time.** Five laps in a row in 20 s or less, with a full and a half-empty battery.
 

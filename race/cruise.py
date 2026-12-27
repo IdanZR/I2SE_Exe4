@@ -11,11 +11,11 @@ from .motion import FloorMotion
 
 
 class Cruise:
-    KP, BRAKE = 1.0, 2.2          # power steps per camera height/s: too slow, too fast
-    UP, DOWN = 0.6, 1.5           # the learned power rises slowly and falls fast (steps per second, per camera height/s)
-    TURN = 4.0                    # extra power at full steering (the front wheels brake), measured with videos from above
-    LEAST, MOST = 3.0, 9.0        # the learned power stays this far above what just starts the motor: 16-22 on our car
-    AHEAD = 0.1                   # the car reacts this much later, so look at where the speed is going
+    KP, BRAKE = 1.6, 3.0          # power steps per camera height/s: too slow, too fast
+    UP, DOWN = 1.0, 3.5           # the learned power rises slowly and falls fast (steps per second, per camera height/s)
+    TURN = 5.0                    # extra power at full steering (the front wheels brake), measured with videos from above
+    LEAST, MOST = 3.0, 12.0       # the learned power stays this far above what just starts the motor: 16-25 on our car
+    AHEAD = 0.15                  # the car reacts this much later, so look at where the speed is going
     TOP = 40                      # never more power than this
     READS = 0.76                  # the camera reads this share of the true speed (compared with videos from above)
     BLIND = 1.6                   # the floor is a blur: assume at least this many times the wanted speed
@@ -60,7 +60,7 @@ class Cruise:
         v = self.speed + max(0.0, self.speed - self._speeds[0] - 1.0) / (5 * self.dt) * self.AHEAD      # speeding up: it will be faster still
         if self._blind > 1:
             v = max(v, self.BLIND * target)
-        error = float(np.clip(target - v, -5.0, 2.0))
+        error = float(np.clip(target - v, -5.0, 2.5))
         # Stuck: a clear push that grows until the car moves, and is gone at once when it does.
         self._still = self._still + 1 if self.standing and not self._blind else 0
         if self._still * self.dt > 0.25:

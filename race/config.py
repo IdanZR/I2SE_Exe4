@@ -42,6 +42,8 @@ class ControlConfig:
     look: float = 3.2                # aim at the center line this far ahead. Shorter = tighter but nervous
     steer_gain: float = 1.0          # raise it if the car always turns too little
     steer_smooth: float = 0.2        # 0 = none, closer to 1 = slower
+    camera_side: float = 0.0         # the camera looks past the middle: the line really is this much further to the left (camera heights)
+    outside: float = 0.0             # enter a bend this much towards its outer side
     steer_rate: float = 0.0          # most % the wheel may move per second (0 = no limit): one wrong picture cannot throw it over
     steer_trim: float = 0.0          # wheel offset in % if the car does not drive straight at 50
     trim_rate: float = 0.8           # how fast that offset is learned on straights (0 = never)
@@ -52,6 +54,7 @@ class ControlConfig:
     brake_look: float = 8.2          # look this far ahead for curves
     brake_gain: float = 1.35         # how early and hard to slow down
     accel_per_s: float = 100.0       # max speed increase per second (braking is immediate)
+    sight: float = 0.0               # seeing less of the line than this: no faster than in a bend (0 = off)
     lost_stop_s: float = 1.0         # keep driving on the remembered line this long, then stop
 
 
