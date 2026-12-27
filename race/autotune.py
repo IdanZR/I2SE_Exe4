@@ -93,7 +93,7 @@ class AutoTuner:
             for wheel, seconds in WEAVE:
                 end = self._t + seconds
                 while self._t < end - 1e-6:
-                    yield wheel, sign * cruise.power(WEAVE_SPEED)
+                    yield wheel, sign * cruise.power(WEAVE_SPEED, wheel)
             yield from self._hold(50, 0, 0.7)
             self.percent += 10
         self.result = {**motor, **self._fit_steering(t0)}
@@ -178,7 +178,7 @@ def to_config(result, car):
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
                     # Slow in the hairpins of the pink boards: seen from above, the car turns with a radius of 9 cm at 15 cm/s, 13 cm at 23.
                     # And aim near: it needs 1/4 s to react.
-                    "speed_max": percent(5.3), "speed_min": percent(3.5), "look": 2.4},
+                    "speed_max": percent(4.75), "speed_min": percent(3.9), "look": 2.4},
     }
 
 

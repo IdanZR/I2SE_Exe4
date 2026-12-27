@@ -70,7 +70,7 @@ def test_saved_values_are_used_only_for_the_real_car(tmp_path):
 
 def test_a_slow_car_drives_as_fast_as_it_can():
     v = autotune.to_config({"gain": 0.05, "zero": 20, "delay": 0.2, "full_steer": 25, "trim": 0, "reversed": False}, CarConfig())
-    assert v["car"]["throttle_max"] == 0xFF and v["control"]["speed_max"] > 99
+    assert v["car"]["throttle_max"] == 0xFF and v["control"]["speed_max"] > 85
 
 
 @pytest.mark.parametrize("why", ["took over", "web page"])

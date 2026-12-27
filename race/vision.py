@@ -215,7 +215,7 @@ class LaneDetector:
             # Far from where we remember the line. No edge lies between it and the car, so it can still be ours (the memory drifts
             # when only the road edge was in view), but then we want to see at least three dashes, and near.
             strange = not self.dark_road and self.prev is not None and off[s] > 1.0
-            if strange and pos[s, 1] > 4.5:
+            if strange and pos[s, 1] > 2.9:
                 continue
             ids, used = [s], {s}
             head = self._direction(pos[s])
@@ -254,6 +254,12 @@ class LaneDetector:
                 used.add(j)
             if strange and len(ids) < 3:
                 continue
+            if not self.dark_road and self.prev is not None and len(ids) < 3:      # one or two marks must lead the way we are going
+                way = pos[ids[-1]] - pos[s] if len(ids) > 1 else ori[s] * (1 if ori[s] @ self._direction(pos[s]) >= 0 else -1)
+                if np.linalg.norm(self.prev - pos[s], axis=1).min() > 1.0:
+                    continue
+                if way.any() and way @ self._direction(pos[s]) < 0.7 * np.hypot(*way):
+                    continue
             if len(ids) < 2 and (self.prev is None or start_cost > 0.5 or behind and not self.dark_road):
                 continue
             if score > best_score:

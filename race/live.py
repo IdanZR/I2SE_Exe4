@@ -191,7 +191,7 @@ class LiveDriver:
                     lane, wheel, speed = driver.step(frame)
                     if self.manual:
                         wheel, speed = self.manual.get()
-                power = cruise.power(speed / 100 * driver.controller.cfg.full_speed) / 127 * 100 if cruise else abs(speed)
+                power = cruise.power(speed / 100 * driver.controller.cfg.full_speed, wheel) / 127 * 100 if cruise else abs(speed)
                 sent = self.car.send(wheel, power, self.manual is not None and speed < 0)   # first drive, then draw and save
                 last_sent = time.monotonic()
                 if cruise:                           # after the command: the steering never waits for the speed
