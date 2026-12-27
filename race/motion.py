@@ -41,7 +41,7 @@ class FloorMotion:
         c = self.lane.cfg
         mask = np.zeros_like(gray)
         mask[int(c.horizon * h + c.focal * self.WIDTH / 9):] = 255              # floor up to 9 camera heights away
-        p = cv2.goodFeaturesToTrack(prev, 250, 0.01, 6, mask=mask)
+        p = cv2.goodFeaturesToTrack(prev, 130, 0.01, 8, mask=mask)
         if p is None or len(p) < self.min_points:
             return None
         opt = dict(winSize=(17, 17), maxLevel=4)
@@ -69,8 +69,13 @@ class FloorMotion:
                 if far is not None:                          # the turn is known: hold it
                     a[2, 2] += 1e9
                     b[2] += 1e9 * (m[2] - far)
-                m = m - np.clip(np.linalg.solve(a, b), -0.3, 0.3)
+                move = np.clip(np.linalg.solve(a, b), -0.3, 0.3)
+                m = m - move
+                if i >= 6 and np.abs(move).max() < 1e-4:
+                    break
             fits.append((np.mean(np.linalg.norm(error(m), axis=1) < 1.5), m))
+            if fits[0][0] > 0.7:                             # fits well: no second try needed
+                break
         share, m = max(fits, key=lambda f: f[0])
         if share * len(floor) < self.min_points or share < 0.35:
             return None

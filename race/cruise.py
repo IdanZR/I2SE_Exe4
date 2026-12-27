@@ -24,13 +24,14 @@ class Cruise:
         self.speed, self.base = 0.0, self.start               # measured speed; slowly learned power
         self._seen, self._blind = deque(maxlen=7), 0
 
-    def see(self, frame):
+    def see(self, frame, pictures=1):
         """Measure the speed in a new picture. -> (forward, turn) of this picture, NaN if unknown."""
-        return self.note(self.motion.update(frame) or (np.nan, np.nan))
+        return self.note(self.motion.update(frame) or (np.nan, np.nan), pictures)
 
-    def note(self, m):
+    def note(self, m, pictures=1):
+        """pictures: how many camera pictures this movement took (more than 1 if some were skipped)."""
         if np.isfinite(m[0]):
-            self._seen.append(abs(m[0]) / self.dt)
+            self._seen.append(abs(m[0]) / self.dt / pictures)
             self._blind = 0
             self.speed = float(np.percentile(self._seen, 75))   # fast pictures are the ones that get lost: checked with a video from above
         else:

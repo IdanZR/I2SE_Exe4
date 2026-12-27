@@ -143,7 +143,7 @@ class LiveDriver:
             saver = threading.Thread(target=self._save_loop, args=(jobs, log), daemon=True)
             saver.start()
             t_start = next_t = time.monotonic()
-            last_frame, last_sent, t_first, seen = None, 0.0, None, t_start
+            last_frame, last_sent, t_first, seen, seen_at = None, 0.0, None, t_start, None
             self.car.open()
             while not self._stop.is_set():
                 now = time.monotonic()
@@ -162,6 +162,7 @@ class LiveDriver:
                     driver.reset()
                     if cruise:
                         cruise.reset()
+                        seen_at = None
                     self.car.send(50, 0)
                     self._set(status="video lost - stopped", wheel=50.0, speed=0.0, seconds=now - t_start)
                     time.sleep(hb)
@@ -186,7 +187,6 @@ class LiveDriver:
                             self._tune_done(self.tuner)
                 else:
                     if cruise:
-                        cruise.see(frame)
                         driver.controller.measured = cruise.speed
                     lane, wheel, speed = driver.step(frame)
                     if self.manual:
@@ -194,6 +194,9 @@ class LiveDriver:
                 power = cruise.power(speed / 100 * driver.controller.cfg.full_speed) / 127 * 100 if cruise else abs(speed)
                 sent = self.car.send(wheel, power, self.manual is not None and speed < 0)   # first drive, then draw and save
                 last_sent = time.monotonic()
+                if cruise:                           # after the command: the steering never waits for the speed
+                    cruise.see(frame, max(1, round((now - seen_at) * self.fps)) if seen_at else 1)
+                    seen_at = now
                 signed = speed if cruise else -sent.speed if sent.reverse else sent.speed
                 t_first = now if t_first is None else t_first
                 with self._lock:
