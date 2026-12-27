@@ -21,7 +21,7 @@ All numbers live in `configs/config.yaml`. Every tool takes `--config <file>`. A
 | `fast_car` | the car is 38 % faster than the driver thinks |
 | `weak_steering` | the car turns less than the driver thinks (22 instead of 27 degrees) |
 
-The last three are there because nobody has measured the real car yet.
+The last three are there because the real car had not been measured when this was written (23 Dec).
 
 ## Results (60 s per run)
 Two full sets of 45 runs. Seed 0 was used while fixing problems; **seed 3 was run once, afterwards**, so it is the fairer number.
@@ -52,7 +52,7 @@ Score = meters driven - 50 per lane departure, on both class tracks, ideal and w
 
 48 trials were run ([tuning_trials.csv](data/tuning_trials.csv)). The winner drove 34.1 m, but on the edge of what works. The settings in
 `config.yaml` are deliberately between the old ones and the winner: a little slower, and safer when the car differs from our estimate.
-The trials were run before the fixes above, so run the tuner again after measuring the real car.
+The trials were run before the fixes above, and before the real car was measured. The real car uses its own values: `configs/real_car.yaml`.
 
 ## Calibration
 `race.calibrate` looks for the horizon that makes the dashes evenly spaced. It keeps the current value unless another one is clearly better.

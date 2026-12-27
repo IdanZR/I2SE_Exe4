@@ -9,9 +9,10 @@
 | 4 | Benchmarks, config, tests | `config.yaml` drives all tuning; benchmark script reports lap time, laps/min, departures, lateral error, FPS/latency; `TESTING.md` + passing pytest suite. |
 | 5 | Real car & demo pack | Real car completes >= 1 lap < 60 s on the given track; structured set of 1-min runs each with the artifact trio; demo checklist; results & conclusion (sim vs real). |
 
-Status: Sprints 0-4 done, checked on class videos of both tracks and in a simulator built from them. Sprint 5 software is done.
+Status: Sprints 0-4 done, checked on class videos of both tracks and in a simulator built from them. Sprint 5: the real car drives laps of about 19.6 s
+on the pink board; results and conclusion are in [06-demo-results.md](06-demo-results.md).
 
-Still open, and possible only with the car:
-1. Measure speed, steering and delay ([07-real-car.md](07-real-car.md)).
-2. One real lap under 60 s, then a set of recorded 1-minute runs.
-3. Record the class demo; fill in the results and the conclusion ([06-demo-results.md](06-demo-results.md)); add the team names to the README.
+Still open:
+1. The class demo.
+2. The team names in the README.
+3. If there is time: the other boards with the final version, and less delay (a try is on the branch `latency`, not on GitHub).

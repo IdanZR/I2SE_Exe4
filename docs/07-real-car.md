@@ -14,7 +14,7 @@ delay, and it is too weak for the vision. (Optional extra: a physical START / ST
 
 1. `python -m web.app`, open the page, choose **Real car** and wait for the picture.
 2. Put the car on the track (or a floor with a clear pattern) with 1 m free on every side. Press **Start auto tune**.
-3. For about 45 seconds the car makes short pushes forward and back, then a slow weave. **Any driving key, `Space`, STOP or closing
+3. For about a minute the car makes short pushes forward and back, then a slow weave, small and with full steering. **Any driving key, `Space`, STOP or closing
    the page ends it at once.**
 4. The page shows the measured values. They are saved in `configs/real_car.yaml` and used only for the real car, by the web page and by
    `scripts.drive_real`, right away. Delete the file to go back.
@@ -25,11 +25,13 @@ that, so drive the first autonomous lap with a hand near the car. How it works: 
 
 It was tested with simulated cars (slow, fast, reversed, crooked, late): the values were right within about 15 %, and cars that left the lane
 before it drove clean laps afterwards. On the real car a first version ran on shiny home tiles and could not measure the steering, because the picture was 0.8 s old
-and the floor nearly empty. Both were improved afterwards (the turn is now taken from the background). The new version still has to be tried.
+and the floor nearly empty. Both were improved afterwards (the turn is now taken from the background). Since 27 Dec it works on
+the pink boards. **Its values change a little from run to run, and one run gave a far too high speed.** So if the car drives well, keep `configs/real_car.yaml`
+and do not tune again. `git checkout configs/real_car.yaml` brings the good values back.
 
 ## Measuring by hand, in this order
 
-The simulator and the controller use *estimates* for the numbers marked with a star, because nobody has measured this car yet.
+Not needed for our car: `configs/real_car.yaml` has its values. For another car, the numbers marked with a star are only *estimates*.
 Wrong values cost speed, and very wrong values make the car leave the lane. This takes about 15 minutes.
 
 | Step | Command | Put into `configs/config.yaml` |
@@ -58,7 +60,8 @@ Then tune again for the measured car: `python -m race.tune`, and check with `pyt
 | Car swings left and right | larger `control.look`, or `delay_s` is too small |
 | Car cuts corners | smaller `control.look` |
 | Car is far too fast | run Auto tune again; it turns on `car.cruise`, which holds the speed with the camera (`race/cruise.py`) |
-| Car runs wide in turns | lower `speed_min`; check `full_steer_deg` |
+| Car runs wide in turns | lower `speed_max` (it comes in too fast), then `speed_min` |
+| Car stops and jumps | raise `throttle_start` by 2-3; clean the wheels |
 | Car stops in the middle of the track | the line was lost for 1 s: look at the overlay video at that moment |
 | `ms/frame` above 40 | close other programs; the laptop must be on mains power |
 | "Picture lost. Connecting again" | It repairs itself. If it happens often: laptop closer to the track, other WiFi devices off, car battery full |

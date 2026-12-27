@@ -20,6 +20,7 @@ Goal: be sure, before the car is on the floor, that (1) the numbers are right, (
 | Camera connection repairs itself | `test_camera_link.py` |
 | Measuring tools: delay, speed, steering | `test_real_car_tools.py` |
 | Auto tune: finds the true values of simulated cars, any key ends it, saved only for the real car | `test_autotune.py` |
+| Cruise control: never much too fast, pushes a stuck car, notices a fast bend although the floor is a blur | `test_cruise.py` |
 
 ## 2. Whole system
 - **Video in, files out:** `original.mp4`, `overlay.mp4` and `log.csv` have the same number of frames.
@@ -39,7 +40,8 @@ Goal: be sure, before the car is on the floor, that (1) the numbers are right, (
 | Blank or noisy picture | `test_uniform_frames_*`, `test_random_noise_*` | no crash, speed 0 |
 | Video stops | `test_lost_video_watchdog_stops_the_car` | speed 0 after 0.5 s |
 
-Not covered (needs the real car): motor and servo response, WiFi delay, tire slip, folds in the mat.
+Not covered by the tests: motor and servo response, WiFi delay, tire slip, folds in the mat. These were checked with real drives, filmed from above:
+[06-demo-results.md](06-demo-results.md). The "result now" column is from 23 Dec, before the work on the real car.
 
 ## 4. What "good" means
 

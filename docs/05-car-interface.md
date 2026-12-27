@@ -78,6 +78,6 @@ command. Measure the new delay with auto tune.
 
 ## Throttle safety
 
-Autonomous driving starts with `throttle_max` = 0x8A (on our car: works, but very slow). Small values may not
-move the motor at all; `throttle_start` is the smallest one that does. The steering direction follows the course's reference
-script and still has to be confirmed on the car. All measuring steps: [07-real-car.md](07-real-car.md).
+Without `car.cruise`, autonomous driving uses `throttle_max` = 0x8A (on our car: works, but very slow). With `car.cruise` (our real car) the power
+follows the measured speed and never goes above 45 steps (0xAD). Small values may not move the motor at all; `throttle_start` is the smallest one
+that does. The steering direction is confirmed: a higher byte turns right. All measuring steps: [07-real-car.md](07-real-car.md).

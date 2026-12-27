@@ -54,8 +54,8 @@ time,frame,wheel,speed
 **Run folder**: `runs/<YYYYmmdd_HHMMSS>/{original.mp4, overlay.mp4, log.csv}`; same frame count and FPS in all three.
 
 ## 6. Constraints and assumptions
-- Camera is low and fixed on the car; the track is flat and has a dashed center line that contrasts with the road (dark mat with white dashes, or white board with black dashes).
-- The car has its own WiFi: RTSP video, UDP commands ([05-car-interface.md](05-car-interface.md)). Its speed, steering angle and delay are estimates until measured.
+- Camera is low and fixed on the car; the track is flat and has a dashed center line that contrasts with the road (dark mat with white dashes, or white or pink board with black dashes).
+- The car has its own WiFi: RTSP video, UDP commands ([05-car-interface.md](05-car-interface.md)). Its measured values are in `configs/real_car.yaml`.
 - Python + OpenCV only; no GPU or cloud.
 
 ## 7. Acceptance

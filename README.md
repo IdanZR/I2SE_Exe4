@@ -3,13 +3,14 @@
 A computer drives a mini RC car **by itself**. It watches the car's FPV (first-person) camera, finds the middle of the lane,
 and outputs two numbers every frame: **Wheel** and **Speed**. No human in the loop.
 
-> **Status:** the software is complete and tested in the simulator and on the class videos. **It has not driven the real car yet.**
-> Next step: [docs/07-real-car.md](docs/07-real-car.md).
+> **Status: the real car drives by itself.** On the pink class board it drives lap after lap inside the lane, about **19.6 s per lap**
+> (needed: under 60 s). Details: [docs/06-demo-results.md](docs/06-demo-results.md).
 
 ![mat](docs/img/overlay_mat.png) ![white](docs/img/overlay_white.png)
 
 | Result so far | |
 |---|---|
+| **Real car**, pink board, 27 Dec 2026 | 3 laps in under 60 s, 19.5-19.6 s per lap, 4 laps in 78 s without a stop |
 | Laps in 60 s, simulator | 2 on the mat (22 s per lap), 4 on the white board (14 s per lap), no lane departures |
 | Harder conditions, simulator | 39 of 40 new runs stayed in the lane; very dark shadows are not solved |
 | Class videos | center line found in 94-100 % of the frames |
@@ -46,8 +47,9 @@ Everything runs on a laptop that joins the car's WiFi. A phone opens the laptop'
   race/         vision, control, HUD overlay, CSV logger (the actual driver)
   sim/          FPV car simulation
   web/          phone-friendly web UI
-  configs/      config.yaml (all tunable numbers)
-  docs/         SRS.md, ROADMAP.md, later TESTING.md, results
+  configs/      config.yaml (all tunable numbers), real_car.yaml (what auto tune measured on our car)
+  scripts/      tools: real car, measuring, demo pack
+  docs/         requirements, how it works, results
   tests/        pytest unit + integration tests
   recordings/   input videos (samples/ is for small clips)
   runs/         output of every run (git-ignored): one folder per run
@@ -68,6 +70,8 @@ python -m scripts.drive_real --seconds 60      # the real car (first read docs/0
 More: `python -m race.benchmark` (all tracks and conditions), `python -m race.tune` (automatic tuning),
 `python -m scripts.demo_pack` (1-minute runs on all tracks), `python -m pytest tests`.
 
+**Versions:** `main` is the final version (tag `final-27dec`). Older good ones: `good-27dec` (slow, 28 s), `fast-27dec`, `stable-27dec`.
+
 ## Documents
 
 | | |
@@ -78,8 +82,9 @@ More: `python -m race.benchmark` (all tracks and conditions), `python -m race.tu
 | [04 Benchmark](docs/04-benchmark-tuning.md), [TESTING](docs/TESTING.md) | results, tuning, tests |
 | [05 Car interface](docs/05-car-interface.md), [07 Real car](docs/07-real-car.md) | the car's protocol, setup and measuring |
 | [06 Demo and results](docs/06-demo-results.md) | checklist, result tables, conclusion |
+| [08 Faster laps](docs/08-faster-laps.md) | how the lap went from 28 s to 20 s |
 
 ## Team / demo overview
 
 Demo flow: (1) show the overlay on real FPV footage, (2) show the sim lap, (3) live race: open the web page on a phone,
-press Start, the car runs for 60 s, artifacts are saved. Team members: _to fill in_.
+choose **Real car**, press **Drive by itself**, the car runs for 60 s, the files are saved. Team members: _to fill in_.

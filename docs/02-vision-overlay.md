@@ -49,9 +49,8 @@ The limit is 40 ms, so close other programs and use mains power.
 
 ## Pink boards
 Two boards in class are pink. The code first took them for a dark road and looked for white dashes. Now the road's own color is removed first,
-and everything around the board (the room's floor) counts as "not road". Checked by driving the simulated car on straightened photos of both boards
-(27 Dec, 3 runs per direction, 60 s each): board "He" 6 of 6 runs clean with 5 laps, board "Alef" 4 of 6. With the values auto tune measured
-on our car it is harder: 1 clean run of 2 on each board. Not driven on the real boards yet.
+and everything around the board (the room's floor) counts as "not road". A pen line between the car and some dashes means that they belong to
+another lane. Seeing few or no dashes in a bend, the car follows the outer pen line. Result on the real car: [06-demo-results.md](06-demo-results.md).
 
 ## Known limits
 - Board "Alef" has two smudged dashes in one corner and shiny scratches near a bend. The car sometimes loses the line there.
