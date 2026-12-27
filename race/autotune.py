@@ -145,19 +145,11 @@ class AutoTuner:
                 best = cost, delay, u, k, shift
         _, delay, u, k, shift = best
         fit = np.corrcoef((k * u + shift) * v, turn)[0, 1]
-        # do the wheels reach their stop before the end of the steering range?
-        small, lock = np.abs(u) < 25, np.abs(u) > 45
-        share = 1.0
-        if small.sum() > 25 and lock.sum() > 25:
-            k1, _, _ = self._line(u[small], v[small], turn[small])
-            k2, _, _ = self._line(u[lock], v[lock], turn[lock])
-            if k1 * k2 > 0 and k2 < 0.8 * k1 or k1 < 0 and k2 > 0.8 * k1:
-                share, k = max(k2 / k1, 0.3), k1
-        full = float(np.degrees(np.arctan(abs(k) * 50 * share)))
+        full = float(np.degrees(np.arctan(abs(k) * 50)))
         if fit < 0.6 or not 5 < full < 60:
             raise TuneError("The steering could not be measured clearly. Try again with more free floor.")
-        return {"delay": float(delay), "full_steer": full, "trim": float(-shift / k / share), "reversed": bool(k < 0),
-                "range": int(round(127 * share))}
+        return {"delay": float(delay), "full_steer": full, "trim": float(-shift / k), "reversed": bool(k < 0),
+                "range": 127}
 
     @staticmethod
     def _line(u, v, turn):
@@ -184,8 +176,9 @@ def to_config(result, car):
                 "steer_reversed": car.steer_reversed != result["reversed"], "steer_range": result.get("range", 127), "cruise": True},
         "control": {"delay_s": round(result["delay"], 2), "full_speed": round(full, 1),
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
-                    # slow enough for the hairpins of the pink boards, and aim near: this car needs 1/4 s to react
-                    "speed_max": percent(5.8), "speed_min": percent(3.7), "look": 2.0},
+                    # Slow in the hairpins of the pink boards: seen from above, the car turns with a radius of 9 cm at 15 cm/s, 13 cm at 23.
+                    # And aim near: it needs 1/4 s to react.
+                    "speed_max": percent(5.3), "speed_min": percent(3.5), "look": 2.4},
     }
 
 

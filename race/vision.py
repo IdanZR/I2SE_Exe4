@@ -114,6 +114,7 @@ class LaneDetector:
                 floor |= (hi > 40) & (hi.astype(int) - lo > 0.25 * hi)
             floor &= cv2.dilate(cv2.erode(m.astype(np.uint8), K3), np.ones((7, 7), np.uint8)) == 0      # paint is dark too
             floor = cv2.morphologyEx(floor.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+            floor = cv2.morphologyEx(floor, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
             floor = np.maximum.accumulate(floor[::-1], axis=0)[::-1]                    # behind the floor there is no road either
             barrier[top:][floor > 0] = 1
             self.off_road = floor[-len(floor) // 4:, w // 4:-w // 4].mean()
@@ -184,7 +185,12 @@ class LaneDetector:
     def crosses(self, a, b, barrier):
         """Does the straight floor segment a -> b cross something that is not road?"""
         h, w = barrier.shape
-        px = self.to_image(np.linspace(a, b, 24)[2:-2], w, h)
+        if self.dark_road:
+            px = self.to_image(np.linspace(a, b, 24)[2:-2], w, h)
+        else:                                                     # every pixel on the way: a pen line far away is only 1-2 pixels thick
+            (ax, ay), (bx, by) = self.to_image(np.stack([a, b]).astype(float), w, h)
+            n = int(max(abs(ax - bx), abs(ay - by))) + 2
+            px = np.stack([np.linspace(ax, bx, n), np.linspace(ay, by, n)], 1)[2:max(n - 2, 3)]
         px = px[(px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] < h)].astype(int)
         return bool(len(px)) and bool(barrier[px[:, 1], px[:, 0]].any())
 
@@ -204,7 +210,12 @@ class LaneDetector:
                     start_cost += c.cross_cost
                 elif off[s] > 0.6 or not self.dark_road:                            # we know our line: never jump to another lane
                     continue
-            if start_cost > c.max_start or not self.dark_road and self.prev is not None and off[s] > 1.0:
+            if start_cost > c.max_start:
+                continue
+            # Far from where we remember the line. No edge lies between it and the car, so it can still be ours (the memory drifts
+            # when only the road edge was in view), but then we want to see at least three dashes, and near.
+            strange = not self.dark_road and self.prev is not None and off[s] > 1.0
+            if strange and pos[s, 1] > 4.5:
                 continue
             ids, used = [s], {s}
             head = self._direction(pos[s])
@@ -241,6 +252,8 @@ class LaneDetector:
                 head = u[j]
                 ids.append(j)
                 used.add(j)
+            if strange and len(ids) < 3:
+                continue
             if len(ids) < 2 and (self.prev is None or start_cost > 0.5 or behind and not self.dark_road):
                 continue
             if score > best_score:
@@ -292,6 +305,8 @@ class LaneDetector:
                 continue
             d = float(np.median(np.linalg.norm(e[:, None] - near[None], axis=2).min(1)))
             if 1.0 < d < 4.0:
+                if not self.dark_road:
+                    d = min(d, 1.8)                                # the lanes of all class boards are 12 cm wide (1.6)
                 self.half_road = d if self.half_road is None else 0.95 * self.half_road + 0.05 * d
 
     def follow_edge(self, edge, turn):
@@ -307,7 +322,7 @@ class LaneDetector:
         best = None                                               # boards: the piece that fits the line we remember, not the next lane's
         for part in parts:
             p = self._inside(part, half, turn)
-            if p is not None:
+            if p is not None and (p[-1] - p[0]) @ self._direction(p[len(p) // 2]) > 0:      # and that leads the same way
                 far = np.median([point_to_path(q, self.prev) for q in p])
                 if far < 1.5 and (best is None or far < best[0]):
                     best = far, p

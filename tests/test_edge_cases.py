@@ -141,3 +141,19 @@ def test_small_printed_dashes_close_together_are_a_line():
         draw(img, -0.07, 0.07, z, z + 0.25, (20, 20, 20))
     lane = LaneDetector().detect(img)
     assert lane.found and np.abs(lane.path[:, 0]).max() < 0.15
+
+
+def test_our_dashes_are_taken_back_when_the_memory_is_wrong():
+    """Seen on the real car: after a bend it remembered the line on the left and ignored the dashes in plain view."""
+    det, wrong = LaneDetector(), np.stack([np.linspace(-1.5, -4, 20), np.linspace(1.5, 2.5, 20)], 1)
+    lane = det.detect(road(dark=False, x=0.8), expected=wrong, turn=-1)
+    assert lane.found and np.abs(lane.path[:, 0] - 0.8).max() < 0.2
+
+
+def test_dashes_behind_a_thin_edge_line_are_another_lane():
+    img = road(dark=False, dashes=False)
+    draw(img, -8, 8, 3.0, 3.07, (20, 20, 20))
+    for z in np.arange(3.4, 9, 1.35):
+        draw(img, -0.12, 0.12, z, z + 0.7, (20, 20, 20))
+    lane = LaneDetector().detect(img, expected=np.stack([np.zeros(10), np.linspace(1, 3, 10)], 1), turn=0)
+    assert lane.source != "dashes"

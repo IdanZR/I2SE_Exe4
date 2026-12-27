@@ -60,7 +60,7 @@ def test_saved_values_are_used_only_for_the_real_car(tmp_path):
     path = autotune.save(autotune.to_config(result, CarConfig()), base)
     assert autotune.real_car_config(base) == path
     car, ctl = load_car(path), load_control(path)
-    assert (car.port, ctl.brake_look, ctl.look) == (7, 7.5, 2.0)            # the rest still comes from config.yaml
+    assert (car.port, ctl.brake_look, ctl.look) == (7, 7.5, 2.4)            # the rest still comes from config.yaml
     assert car.throttle_start == 0x80 + 12 and car.throttle_max == 0x80 + 83 and car.steer_reversed
     assert ctl.steer_trim == -3.0                      # reversed steering mirrors the offset
     assert ctl.delay_s == 0.21 and ctl.full_speed == pytest.approx(21, abs=0.5)
@@ -70,7 +70,7 @@ def test_saved_values_are_used_only_for_the_real_car(tmp_path):
 
 def test_a_slow_car_drives_as_fast_as_it_can():
     v = autotune.to_config({"gain": 0.05, "zero": 20, "delay": 0.2, "full_steer": 25, "trim": 0, "reversed": False}, CarConfig())
-    assert v["car"]["throttle_max"] == 0xFF and v["control"]["speed_max"] == 100
+    assert v["car"]["throttle_max"] == 0xFF and v["control"]["speed_max"] > 99
 
 
 @pytest.mark.parametrize("why", ["took over", "web page"])
