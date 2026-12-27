@@ -187,7 +187,7 @@ class LiveDriver:
                             self._tune_done(self.tuner)
                 else:
                     if cruise:
-                        driver.controller.measured = cruise.speed
+                        driver.controller.measured = cruise.steady
                     lane, wheel, speed = driver.step(frame)
                     if self.manual:
                         wheel, speed = self.manual.get()

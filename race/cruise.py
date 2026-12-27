@@ -31,6 +31,7 @@ class Cruise:
 
     def reset(self):
         self.motion.prev, self.motion.guess = None, np.zeros(3)
+        self.steady = 0.0                                     # the same speed without its noise, for the steering
         self.speed, self.base = 0.0, self.start + self.FIRST               # measured speed; slowly learned power
         self._seen, self._blind = deque(maxlen=7), 0
         self._signed = deque(maxlen=8)                        # with sign: noise of a standing car adds up to nothing
@@ -65,6 +66,7 @@ class Cruise:
             if by_turn > 1.3 * self.speed:
                 self.speed = by_turn
                 self._blind = 0
+        self.steady += 0.25 * (self.speed - self.steady)
         self._speeds.append(self.speed)
         return m
 

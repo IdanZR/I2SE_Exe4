@@ -8,17 +8,17 @@ car:
   steer_range: 127
   cruise: true
 control:
-  delay_s: 0.25
+  delay_s: 0.28
   full_speed: 21.2
   full_steer_deg: 20.8
   steer_trim: -1.9
   speed_max: 25.0
   speed_min: 17.5
-  look: 2.8
+  look: 2.6
   steer_rate: 300.0
   camera_side: 0.2
-  outside: 0.25
+  outside: 0.3
   sight: 3.5
-  steer_smooth: 0.45
+  steer_smooth: 0.6
   trim_rate: 0.3
   trim_max: 8.0
