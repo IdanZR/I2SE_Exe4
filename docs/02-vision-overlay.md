@@ -47,7 +47,14 @@ The missing pictures are sharp corners where no dash is in view. While driving, 
 **Speed:** 12 ms per 1080p frame on an idle laptop. The same laptop needed 20-35 ms at other moments (busy, hot or saving power).
 The limit is 40 ms, so close other programs and use mains power.
 
+## Pink boards
+Two boards in class are pink. The code first took them for a dark road and looked for white dashes. Now the road's own color is removed first,
+and everything around the board (the room's floor) counts as "not road". Checked by driving the simulated car on straightened photos of both boards
+(27 Dec, 3 runs per direction, 60 s each): board "He" 6 of 6 runs clean with 5 laps, board "Alef" 4 of 6. With the values auto tune measured
+on our car it is harder: 1 clean run of 2 on each board. Not driven on the real boards yet.
+
 ## Known limits
+- Board "Alef" has two smudged dashes in one corner and shiny scratches near a bend. The car sometimes loses the line there.
 - Very dark shadows with sharp edges (`hard_shadow`) can still confuse it.
 - It follows dashes. On a track without a dashed center line it reports "LANE LOST" and the car stops.
 - On the real clips the far end of the line sometimes bends to a wrong dash. The near part, which steers the car, is steadier.

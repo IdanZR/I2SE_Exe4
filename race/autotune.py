@@ -166,7 +166,8 @@ def to_config(result, car):
                 "steer_reversed": car.steer_reversed != result["reversed"]},
         "control": {"delay_s": round(result["delay"], 2), "full_speed": round(full, 1),
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
-                    "speed_max": percent(d.speed_max), "speed_min": percent(d.speed_min)},
+                    "speed_max": percent(d.speed_max), "speed_min": percent(d.speed_min),
+                    "look": 2.6},                             # the real delay is longer: aim nearer, or the car cuts the hairpins
     }
 
 

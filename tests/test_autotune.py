@@ -54,13 +54,13 @@ def test_a_car_that_does_not_move_gives_a_clear_message():
 
 def test_saved_values_are_used_only_for_the_real_car(tmp_path):
     base = tmp_path / "config.yaml"
-    base.write_text("control:\n  look: 3.5\ncar:\n  port: 7\n")
+    base.write_text("control:\n  brake_look: 7.5\ncar:\n  port: 7\n")
     assert autotune.real_car_config(base) == str(base)
     result = {"gain": 0.3, "zero": 12.4, "delay": 0.21, "full_steer": 24.0, "trim": 3.0, "reversed": True}
     path = autotune.save(autotune.to_config(result, CarConfig()), base)
     assert autotune.real_car_config(base) == path
     car, ctl = load_car(path), load_control(path)
-    assert (car.port, ctl.look) == (7, 3.5)            # the rest still comes from config.yaml
+    assert (car.port, ctl.brake_look, ctl.look) == (7, 7.5, 2.6)            # the rest still comes from config.yaml
     assert car.throttle_start == 0x80 + 12 and car.throttle_max == 0x80 + 83 and car.steer_reversed
     assert ctl.steer_trim == -3.0                      # reversed steering mirrors the offset
     assert ctl.delay_s == 0.21 and ctl.full_speed == pytest.approx(21, abs=0.5)

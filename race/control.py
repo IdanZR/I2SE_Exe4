@@ -82,7 +82,7 @@ class Controller:
         near = int(np.argmin(dist))
         ahead = np.flatnonzero(dist[near:] >= c.look)
         i = near + int(ahead[0]) if len(ahead) else len(p) - 1
-        if dist[i] < 0.7 * c.look or p[i, 1] < 0.5:                   # too little line left to aim at: hold the wheel
+        if dist[i] < 0.5 * c.look or p[i, 1] < 0.5:                   # too little line left to aim at: hold the wheel
             self.speed = min(self.speed, c.speed_min)
             return
         curve = 2 * p[i, 0] / max(dist[i], 1.0) ** 2                  # 1 / radius of the arc through that point

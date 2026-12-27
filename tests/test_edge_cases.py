@@ -125,3 +125,19 @@ def test_speed_never_increases_faster_than_accel_limit():
         assert s - prev <= cfg.accel_per_s / 25 + 1e-6
         prev = s
     assert prev > cfg.speed_max - 5
+
+
+@pytest.mark.parametrize("dark", [True, False], ids=["dark-mat", "white-board"])
+@pytest.mark.parametrize("tint", [(0.55, 0.40, 0.72), (0.72, 0.40, 0.55), (0.6, 0.72, 0.6)], ids=["pink", "purple", "green"])
+def test_line_is_found_on_a_colored_road(dark, tint):
+    """Two boards in class are pink. They were taken for a dark road (27 Dec)."""
+    lane = LaneDetector().detect((road(dark, 0.5) * np.array(tint)).astype(np.uint8))
+    assert lane.found and np.abs(lane.path[:, 0] - 0.5).max() < 0.15
+
+
+def test_small_printed_dashes_close_together_are_a_line():
+    img = road(dark=False, dashes=False)
+    for z in np.arange(1.9, 9, 0.45):
+        draw(img, -0.07, 0.07, z, z + 0.25, (20, 20, 20))
+    lane = LaneDetector().detect(img)
+    assert lane.found and np.abs(lane.path[:, 0]).max() < 0.15

@@ -37,6 +37,8 @@ class LaneDetector:
     def reset(self):
         self.dark_road = None            # True: dark road with light paint
         self._votes = 0.0
+        self.color = None                # color of the road (BGR), remembered while driving
+        self.tinted = False              # a board with a color of its own (pink)
         self.half_road = None            # learned distance from the center line to the road edge
         self.dashes = np.empty((0, 2))   # dashes of the last line, on the floor (used by race.calibrate)
         self.prev = None                 # where the line is expected, on the floor
@@ -53,11 +55,27 @@ class LaneDetector:
         return np.stack([w / 2 + pts[:, 0] * d, c.horizon * h + d], 1)
 
     # -- step 1: paint pixels ----------------------------------------------
+    def white_balance(self, roi):
+        """The class boards are pink: with that color removed they look like the white one."""
+        w = roi.shape[1]
+        now = np.maximum(np.median(roi[len(roi) // 3:, w // 6:-w // 6].reshape(-1, 3), axis=0), 1)
+        if self.color is None:
+            self.color = now
+        elif np.abs(now / self.color - 1).max() < 0.25:        # else the floor or a curb fills the picture: keep the color we know
+            self.color = 0.95 * self.color + 0.05 * now
+        road = self.color
+        much = np.clip((road.max() - 90) / 30, 0, 1)          # bright roads only: the dark mat (about 55) works without it
+        gain = 1 + much * (np.minimum(road.max() / road, 2.5) - 1)
+        self.tinted = gain.max() > 1.4
+        return np.clip(roi * gain, 0, 255).astype(np.uint8)
+
     def paint_mask(self, small):
         c = self.cfg
         h, w = small.shape[:2]
         top = int(c.horizon * h + c.focal * w / c.max_z)
         roi = small[top:]
+        if self._votes < 5:                                   # surely the dark mat: in its turns grass and curbs fill the picture
+            roi = self.white_balance(roi)
         lo, hi = roi.min(2), roi.max(2)
         near = lo[len(lo) // 3:, w // 6:-w // 6]
         p2, med, p98 = np.percentile(near, (2, 50, 98))
@@ -71,13 +89,15 @@ class LaneDetector:
             v, road, line = lo, med, max(np.percentile(lo, 98), p98)
         else:                                                 # black paint: even its brightest channel is dark
             v = 255 - hi
-            road, line = np.percentile(v[len(v) // 3:], (50, 98))
+            road, line = np.percentile(v[len(v) // 3:], (50, 99.7))      # a few thin pen lines are enough
         if line - road < c.min_contrast:
             return np.zeros((h, w), np.uint8), np.zeros((h, w), np.uint8)
         # road level around every pixel: thin bright things are erased, shadows stay
         local = np.minimum(cv2.morphologyEx(v, cv2.MORPH_OPEN, np.ones((1, w // 6), np.uint8), borderType=cv2.BORDER_REPLICATE),
                            cv2.morphologyEx(v, cv2.MORPH_OPEN, np.ones((h // 6, 1), np.uint8), borderType=cv2.BORDER_REPLICATE)).astype(float)
         m = v > local + np.maximum(c.paint_level * (line - local), 0.6 * c.min_contrast)
+        if not self.dark_road:                                # hand-drawn edge lines are faint in places: close the small breaks
+            m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((1, 7), np.uint8)) > 0
         out, barrier = np.zeros((h, w), np.uint8), np.zeros((h, w), np.uint8)
         out[top:] = m
         # not road: paint, and on the dark mat also anything bright and colorful (grass, sand, yellow blocks, curbs)
@@ -86,6 +106,14 @@ class LaneDetector:
             bright = hi > road + 0.6 * (line - road)
             barrier[top:][bright] = 1
             barrier[top:][bright & (hi - lo > 70)] = 2            # 2 = colorful
+        else:                                                     # around the board: the darker floor of the room, never road
+            floor = v > road + (0.45 if self.tinted else 0.6) * (line - road)
+            if self.tinted:                                       # on a pink board everything that is not pink
+                floor |= (hi > 40) & (hi.astype(int) - lo > 0.25 * hi)
+            floor &= cv2.dilate(cv2.erode(m.astype(np.uint8), K3), np.ones((7, 7), np.uint8)) == 0      # paint is dark too
+            floor = cv2.morphologyEx(floor.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+            floor = np.maximum.accumulate(floor[::-1], axis=0)[::-1]                    # behind the floor there is no road either
+            barrier[top:][floor > 0] = 1
         return out, barrier
 
     # -- step 2: blobs -> dashes ------------------------------
@@ -94,6 +122,8 @@ class LaneDetector:
         c = self.cfg
         h, w = mask.shape
         dashes = []
+        shortest = c.dash_min * (1 if self.dark_road else 0.75)      # black on white is cleaner: smaller dashes are safe
+        widest = c.dash_width + (0 if self.dark_road else 0.25)      # smudged pen marks
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         for ct in contours:
             if len(ct) < 4:
@@ -106,11 +136,13 @@ class LaneDetector:
             (cx, cz), (a, b), ang = cv2.minAreaRect(fl.astype(np.float32))
             length, width = max(a, b), min(a, b)
             blur = 1.5 * cz * cz / (c.focal * w)               # one pixel far away covers this much floor
-            if not c.dash_min < length < c.dash_max or width > c.dash_width + blur or cz > c.max_z:
+            if not shortest < length < c.dash_max or width > widest + blur or cz > c.max_z:
                 continue
             t = np.radians(ang if a >= b else ang + 90)
             d = np.array([np.cos(t), np.sin(t)])
             cut = px[:, 1].max() >= h - 2 or px[:, 0].min() <= 1 or px[:, 0].max() >= w - 2
+            if not self.dark_road and length > 0.9 and (px[:, 0].min() <= 1 or px[:, 0].max() >= w - 2) and cz > 3:
+                continue                                       # leaves the picture at the side: a piece of a broken edge line
             sure = length > 1.6 * width and not cut and cz < 0.6 * c.max_z
             x0, y0, own = max(0, x - 3), max(0, y - 3), np.zeros((bh + 6, bw + 6), np.uint8)
             cv2.drawContours(own, [ct - [x0, y0]], -1, 1, -1)
@@ -123,6 +155,8 @@ class LaneDetector:
             around[wide > 0] = 0
             dashes.append((cx, cz, *(d if sure else (0, 0)), length))
         dashes = np.array(dashes, float).reshape(-1, 5)
+        if not self.dark_road:                                 # the boards have no start-line tiles or arrows, but small close dashes
+            return dashes
         gap = np.linalg.norm(dashes[:, None, :2] - dashes[None, :, :2], axis=2)
         return dashes[(gap < c.crowded).sum(1) < 3]           # start-line tiles and arrows come in groups, dashes do not
 
@@ -161,12 +195,13 @@ class LaneDetector:
         best, best_score = None, -1.5
         for s in np.flatnonzero(pos[:, 1] < c.start_z):
             start_cost = self._start_cost(pos[s])
-            if self.crosses(np.array([0.0, 1.5]), pos[s], barrier):
+            behind = self.crosses(np.array([0.0, 1.5]), pos[s], barrier)
+            if behind:
                 if self.prev is None:
                     start_cost += c.cross_cost
-                elif off[s] > 0.6:                            # we know our line: never jump to another lane
+                elif off[s] > 0.6 or not self.dark_road:                            # we know our line: never jump to another lane
                     continue
-            if start_cost > c.max_start:
+            if start_cost > c.max_start or not self.dark_road and self.prev is not None and off[s] > 1.0:
                 continue
             ids, used = [s], {s}
             head = self._direction(pos[s])
@@ -203,7 +238,7 @@ class LaneDetector:
                 head = u[j]
                 ids.append(j)
                 used.add(j)
-            if len(ids) < 2 and (self.prev is None or start_cost > 0.5):
+            if len(ids) < 2 and (self.prev is None or start_cost > 0.5 or behind and not self.dark_road):
                 continue
             if score > best_score:
                 best, best_score = ids, score
@@ -249,7 +284,7 @@ class LaneDetector:
         if len(near) < 5 or len(edge) < 10:
             return
         for side in (-1, 1):                                      # the closer of the two edges is the better seen one
-            e = edge[(np.sign(edge[:, 0] - np.interp(edge[:, 1], near[:, 1], near[:, 0])) == side) & (edge[:, 1] < 6)]
+            e = edge[(np.sign(edge[:, 0] - np.interp(edge[:, 1], near[:, 1], near[:, 0])) == side) & (edge[:, 1] > near[0, 1]) & (edge[:, 1] < near[-1, 1] + 1)]
             if len(e) < 8:
                 continue
             d = float(np.median(np.linalg.norm(e[:, None] - near[None], axis=2).min(1)))
@@ -295,7 +330,7 @@ class LaneDetector:
         if pts is not None:
             self._learn_width(smooth(pts), edge)
         few = pts is None or len(pts) == 2 and np.linalg.norm(pts[1] - pts[0]) < 1.01       # at most one dash in view
-        if few and turn and self.prev is not None and (pts is not None or np.hypot(*self.prev[-1]) < c.edge_below):
+        if few and turn and self.prev is not None and (pts is not None or not self.dark_road or np.hypot(*self.prev[-1]) < c.edge_below):
             by_edge = self.follow_edge(edge, turn)
             if by_edge is not None and (pts is None or point_to_path(pts.mean(0), by_edge) < 0.7):     # must fit the dash
                 pts, source = by_edge, "edge"
