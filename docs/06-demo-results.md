@@ -39,8 +39,11 @@ Pink board "He", one lap = 3.06 m, classroom light. Lap times and distances were
 
 **In one minute: 3 laps.** Required was one lap in under 60 s.
 
-Every run has its `original.mp4`, `overlay.mp4` and `log.csv` on our laptop. They are not in this repository because people can be seen in them.
-The same is true for the video that shows the final run from above and through the car's camera side by side.
+Every run has its `original.mp4`, `overlay.mp4` and `log.csv` on our laptop. They are too big for this repository.
+
+**Video of the final run:** [from above and through the car's camera, side by side](media/final_run_side_by_side.mp4) (78 s).
+
+![One lap, twice the real speed](media/final_lap.gif)
 
 Not tested: the other pink board, the white board and the dark mat with the final version, other light, and a nearly empty battery.
 

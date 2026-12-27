@@ -6,6 +6,15 @@ and outputs two numbers every frame: **Wheel** and **Speed**. No human in the lo
 > **Status: the real car drives by itself.** On the pink class board it drives lap after lap inside the lane, about **19.6 s per lap**
 > (needed: under 60 s). Details: [docs/06-demo-results.md](docs/06-demo-results.md).
 
+## Final run: from above and through the car's camera
+
+[![One lap, twice the real speed. Click for the whole video](docs/media/final_lap.gif)](docs/media/final_run_side_by_side.mp4)
+
+One lap at twice the real speed. **[Watch the whole run (78 s)](docs/media/final_run_side_by_side.mp4)**: on the left our phone, on the right what the
+car sees, with the detected line, Wheel and Speed.
+
+Simulator:
+
 ![mat](docs/img/overlay_mat.png) ![white](docs/img/overlay_white.png)
 
 | Result so far | |
