@@ -42,6 +42,7 @@ class ControlConfig:
     look: float = 3.2                # aim at the center line this far ahead. Shorter = tighter but nervous
     steer_gain: float = 1.0          # raise it if the car always turns too little
     steer_smooth: float = 0.2        # 0 = none, closer to 1 = slower
+    steer_rate: float = 0.0          # most % the wheel may move per second (0 = no limit): one wrong picture cannot throw it over
     steer_trim: float = 0.0          # wheel offset in % if the car does not drive straight at 50
     trim_rate: float = 0.8           # how fast that offset is learned on straights (0 = never)
     trim_max: float = 20.0

@@ -89,7 +89,10 @@ class Controller:
         curve = 2 * p[i, 0] / max(dist[i], 1.0) ** 2                  # 1 / radius of the arc through that point
         steer = np.degrees(np.arctan(curve * c.wheelbase)) / c.full_steer_deg
         target = float(np.clip(50 + self.trim + 50 * c.steer_gain * steer, 0, 100))
+        old = self.wheel
         self.wheel = c.steer_smooth * self.wheel + (1 - c.steer_smooth) * target
+        if c.steer_rate:
+            self.wheel = float(np.clip(self.wheel, old - c.steer_rate * self.dt, old + c.steer_rate * self.dt))
 
         far = min(near + max(int((c.brake_look - dist[near]) / 0.2), 0), len(p) - 1)   # path points are 0.2 apart
         a, b = p[i] - p[max(i - 3, 0)], p[far] - p[max(far - 3, 0)]

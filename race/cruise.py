@@ -55,5 +55,8 @@ class Cruise:
         turn = self.TURN * min(abs(wheel - 50) / 50, 1.0) ** 2
         # Stuck (it happens in slow full-lock turns): push harder and harder, and stop pushing as soon as it moves.
         self._still = self._still + 1 if self.speed < 0.8 and not self._blind else 0
-        self.push = min(self.push + 12 * self.dt, 20.0) if self._still * self.dt > 0.4 else max(0.0, self.push - 60 * self.dt)
+        if self._still * self.dt > 0.4:
+            self.push = min(self.push + 12 * self.dt, 20.0)
+        elif self.push:                                       # half of it was really needed: remember that
+            self.base, self.push = min(self.base + 0.5 * self.push, self.TOP), 0.0
         return float(np.clip(self.base + turn + self.push + self.KP * error, 0, self.TOP))

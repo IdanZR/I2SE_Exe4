@@ -178,7 +178,7 @@ def to_config(result, car):
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
                     # Slow in the hairpins of the pink boards: seen from above, the car turns with a radius of 9 cm at 15 cm/s, 13 cm at 23.
                     # And aim near: it needs 1/4 s to react.
-                    "speed_max": percent(4.75), "speed_min": percent(3.9), "look": 2.4},
+                    "speed_max": percent(4.75), "speed_min": percent(3.9), "look": 2.4, "steer_rate": 300.0},
     }
 
 

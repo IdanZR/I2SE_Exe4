@@ -116,7 +116,7 @@ class LaneDetector:
             floor = cv2.morphologyEx(floor.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
             floor = cv2.morphologyEx(floor, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
             floor = np.maximum.accumulate(floor[::-1], axis=0)[::-1]                    # behind the floor there is no road either
-            barrier[top:][floor > 0] = 1
+            barrier[top:][(floor > 0) & ~m] = 3                   # 3 = floor of the room
             self.off_road = floor[-len(floor) // 4:, w // 4:-w // 4].mean()
         return out, barrier
 
@@ -299,6 +299,7 @@ class LaneDetector:
         up = barrier[::-1, cols] > 0                                  # bottom row first
         hit = up.any(0)
         row = h - 1 - up.argmax(0)
+        hit &= barrier[row, cols] != 3                                # the end of the board is no edge line
         return self.to_floor(np.stack([cols[hit] + 0.5, row[hit] + 1.0], 1), w, h)
 
     def _learn_width(self, path, edge):
