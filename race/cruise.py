@@ -19,8 +19,10 @@ class Cruise:
     LEAST, FIRST, MOST = 2.0, 6.5, 10.0      # the learned level stays this far above what just starts the motor
     BRAKE = 3.0                   # extra when it is clearly too fast (more than 20 %)
     AHEAD = 0.15                  # the car reacts later, so look at where the speed is going
+    BEND_TOP = 12.0               # in a sharp bend never more than this above what just starts the motor (unless it stands still)
     TOP = 45                      # never more power than this
     READS = 0.76                  # the camera reads this share of the true speed (compared with videos from above)
+    RADIUS = 3.5                  # at full steering: speed = turn rate * this (camera heights; fits the videos from above)
     BLIND = 1.3                   # the floor is a blur for a while: it is probably this much faster than wanted
 
     def __init__(self, fps=25.0, start=15.0, motion=None):
@@ -33,6 +35,7 @@ class Cruise:
         self._seen, self._blind = deque(maxlen=7), 0
         self._signed = deque(maxlen=8)                        # with sign: noise of a standing car adds up to nothing
         self._speeds = deque([0.0] * 6, maxlen=6)
+        self._turns, self._wheels = deque(maxlen=4), deque([50.0] * 6, maxlen=6)
         self._still, self.push = 0, 0.0                       # pictures without moving; extra power to get going again
 
     @property
@@ -52,6 +55,16 @@ class Cruise:
             self.speed = 0.0 if self.standing else float(np.percentile(self._seen, 75)) / self.READS
         else:
             self._blind += 1
+        if np.isfinite(m[1]):
+            self._turns.append(abs(m[1]) / self.dt / pictures)
+        # The floor is a blur in fast bends and reads far too low. The walls still show how fast the car turns, and with the
+        # wheels at a known angle (as they were 0.2 s ago) that gives the speed too.
+        sharp = abs(self._wheels[0] - 47) / 50
+        if sharp > 0.5 and len(self._turns) == 4:
+            by_turn = float(np.median(self._turns)) * self.RADIUS / sharp
+            if by_turn > 1.3 * self.speed:
+                self.speed = by_turn
+                self._blind = 0
         self._speeds.append(self.speed)
         return m
 
@@ -72,6 +85,9 @@ class Cruise:
         else:
             self.push = 0.0
             self.base = float(np.clip(self.base + self.KI * error * self.dt, self.start + self.LEAST, self.start + self.MOST))
+        self._wheels.append(wheel)
+        sharp = abs(wheel - 47) / 50
         turn = self.TURN * min(abs(wheel - 50) / 50, 1.0) ** 2
         brake = self.BRAKE * max(0.0, v - 1.2 * target)
-        return float(np.clip(level + turn + self.push + self.KP * error - brake, 0, self.TOP))
+        top = self.start + self.BEND_TOP if sharp > 0.6 and not self.push else self.TOP
+        return float(np.clip(level + turn + self.push + self.KP * error - brake, 0, top))

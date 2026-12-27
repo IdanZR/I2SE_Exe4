@@ -59,3 +59,15 @@ def test_a_stuck_car_is_pushed_and_let_go_when_it_moves():
         cruise.note((0.12, 0.0))
         moving = cruise.power(3.9)
     assert stuck > 28 and moving < stuck - 12
+
+
+def test_a_fast_bend_is_noticed_although_the_floor_is_a_blur():
+    """27 Dec 18:24: the car went out of a bend at 25 cm/s while the floor read 5 to 9, so the power stayed on."""
+    def drive(turn):
+        cruise = Cruise(25.0, 13)
+        for _ in range(12):
+            power = cruise.power(3.7, wheel=0)
+            cruise.note((0.05, turn))                  # floor: 1.6 camera heights per second
+        return cruise.speed, power
+    slow, fast = drive(0.02), drive(0.08)              # radians per picture
+    assert slow[0] < 2.5 and fast[0] > 6 and fast[1] < slow[1] - 6
