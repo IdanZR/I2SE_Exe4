@@ -15,8 +15,9 @@ import time
 import cv2
 
 from .car import CarInterface
-from .config import SafetyConfig, load_safety
+from .config import SafetyConfig, load_car, load_safety
 from .driver import Driver
+from .cruise import Cruise
 from .logger import RunLogger
 from .overlay import draw_line, draw_numbers
 from .vision import LaneResult
@@ -81,10 +82,11 @@ class LiveDriver:
         if not hasattr(self.car, "set_range"):
             return
         if self.tuner.active and self._range is None:
-            self._range = self.car.set_range(0x80, 0xFF)
+            self._range = self.car.set_range(0x80, 0xFF), self.car.set_steer_range(127)
         elif not self.tuner.active and self._range is not None:
             self.car.stop()
-            self.car.set_range(*self._range)
+            self.car.set_range(*self._range[0])
+            self.car.set_steer_range(self._range[1])
             self._range = None
 
     def join(self, timeout=None):
@@ -128,10 +130,14 @@ class LiveDriver:
         sf = self.safety
         dt, hb = 1.0 / self.fps, 1.0 / max(sf.heartbeat_hz, 1.0)
         status = "finished"
-        log = saver = None
+        log = saver = cruise = None
         jobs = queue.Queue(maxsize=100)              # about 4 seconds of video
         try:
             driver = Driver(self.cfg_path, self.fps, replay=self.manual is not None)
+            cc = load_car(self.cfg_path)
+            if cc.cruise and not self.manual and hasattr(self.car, "set_range"):
+                cruise = Cruise(self.fps, max(cc.throttle_start - 0x80, 5))
+                self.car.set_range(0x80, 0xFF)
             log = RunLogger(self.out_root, self.fps, self.size, self.name)
             self._set(dir=str(log.dir))
             saver = threading.Thread(target=self._save_loop, args=(jobs, log), daemon=True)
@@ -154,6 +160,8 @@ class LiveDriver:
                         status = "video lost"
                         break
                     driver.reset()
+                    if cruise:
+                        cruise.reset()
                     self.car.send(50, 0)
                     self._set(status="video lost - stopped", wheel=50.0, speed=0.0, seconds=now - t_start)
                     time.sleep(hb)
@@ -177,12 +185,16 @@ class LiveDriver:
                         if self.tuner.result and self._tune_done:
                             self._tune_done(self.tuner)
                 else:
+                    if cruise:
+                        cruise.see(frame)
+                        driver.controller.measured = cruise.speed
                     lane, wheel, speed = driver.step(frame)
                     if self.manual:
                         wheel, speed = self.manual.get()
-                sent = self.car.send(wheel, abs(speed), self.manual is not None and speed < 0)   # first drive, then draw and save
+                power = cruise.power(speed / 100 * driver.controller.cfg.full_speed) / 127 * 100 if cruise else abs(speed)
+                sent = self.car.send(wheel, power, self.manual is not None and speed < 0)   # first drive, then draw and save
                 last_sent = time.monotonic()
-                signed = -sent.speed if sent.reverse else sent.speed
+                signed = speed if cruise else -sent.speed if sent.reverse else sent.speed
                 t_first = now if t_first is None else t_first
                 with self._lock:
                     self.state.update(status="running", wheel=sent.wheel, speed=signed, lane_found=bool(lane.found),

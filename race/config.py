@@ -62,6 +62,8 @@ class CarConfig:
     throttle_max: int = 0x8A         # throttle byte for Speed 100 %. Raise it step by step
     manual_throttle_max: int = 0xC0  # the same for manual driving on the web page (0x8A is very slow)
     steer_reversed: bool = False     # True if the wheels turn to the wrong side
+    steer_range: int = 64            # steering byte = 0x80 -+ this at Wheel 0 / 100 %. The course's script used 64; 127 is all there is
+    cruise: bool = False             # autonomous: measure the speed with the camera and correct the motor power (race/cruise.py)
 
 
 @dataclass

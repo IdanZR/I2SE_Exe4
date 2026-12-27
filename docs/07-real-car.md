@@ -57,6 +57,7 @@ Then tune again for the measured car: `python -m race.tune`, and check with `pyt
 |---|---|
 | Car swings left and right | larger `control.look`, or `delay_s` is too small |
 | Car cuts corners | smaller `control.look` |
+| Car is far too fast | run Auto tune again; it turns on `car.cruise`, which holds the speed with the camera (`race/cruise.py`) |
 | Car runs wide in turns | lower `speed_min`; check `full_steer_deg` |
 | Car stops in the middle of the track | the line was lost for 1 s: look at the overlay video at that moment |
 | `ms/frame` above 40 | close other programs; the laptop must be on mains power |

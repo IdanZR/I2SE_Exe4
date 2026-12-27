@@ -42,7 +42,7 @@ car = make_car("http", url="http://192.168.4.1/drive")
 
 | Byte | Meaning |
 |---|---|
-| 9 | steering: Wheel 0 / 50 / 100 = 0x40 / 0x80 / 0xC0 |
+| 9 | steering: Wheel 0 / 50 / 100 = 0x40 / 0x80 / 0xC0 (`car.steer_range` 64). Auto tune tries the whole byte, 0x01..0xFF |
 | 10 | throttle: 0x80 = stop, Speed 0+..100 = `car.throttle_start` .. `car.throttle_max`; below 0x80 = backwards (manual driving only) |
 | 14 | check byte: byte 9 XOR byte 10 XOR byte 11 |
 

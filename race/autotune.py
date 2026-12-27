@@ -1,7 +1,8 @@
 """Auto tune: the car makes short test moves, watches the floor with its own camera and measures itself.
 
 1. Short pushes forward and back, each a little stronger -> which motor values move the car, and how fast.
-2. A slow weave forward and back -> how far the wheels turn, whether they are centered, and the total delay.
+2. A slow weave forward and back, small and then with full steering -> how far the wheels turn, whether they are centered,
+   and the total delay. It uses the whole range of the steering byte.
 
 The person stays in charge: any key, STOP or a closed page ends it at once (see race/live.py).
 Motor power is counted in steps from standstill: 0..127, added to (or taken from) the throttle byte 0x80.
@@ -12,12 +13,13 @@ import numpy as np
 import yaml
 
 from .config import ControlConfig, load_car, load_control
+from .cruise import Cruise
 from .motion import FloorMotion
 
 STEPS = [4, 6, 8, 11, 15, 20, 27, 36, 48, 64, 85, 110, 127]
 ENOUGH_SPEED = 5.5        # camera heights per second (21 cm/s). Much faster than this the floor can no longer be tracked
 WEAVE_SPEED = 2.5
-WEAVE = [(20, 0.5), (80, 1.0), (20, 0.5)]
+WEAVE = [(30, 0.6), (70, 1.2), (30, 0.6), (0, 0.7), (100, 1.4), (0, 0.7)]
 NO_FLOOR = "The camera cannot measure the floor here. Use the track or a floor with a pattern, and more light."
 
 
@@ -31,6 +33,7 @@ class AutoTuner:
         self.rows, self.sent = [], []            # (time, duration, forward, turn) per picture; (time, wheel, power)
         self.active, self.text, self.percent, self.error, self.result = True, "Starting", 0, None, None
         self.command = (50.0, 0.0)               # wheel %, power -127..127
+        self.cruise = None
         self._plan = self._moves()
         self._t = None
 
@@ -41,6 +44,8 @@ class AutoTuner:
     def step(self, frame, t):
         """One camera picture -> the next (wheel %, power)."""
         m = self.motion.update(frame)
+        if self.cruise:
+            self.cruise.note(m or (np.nan, np.nan))
         if self._t is not None and t > self._t:
             self.rows.append((t, t - self._t, *(m or (np.nan, np.nan))))
         self._t = t
@@ -81,15 +86,17 @@ class AutoTuner:
             raise TuneError(NO_FLOOR)
         motor = self._fit_motor(speeds)
         self.text, self.percent = "Measuring the steering", 75
-        power = min(motor["zero"] + WEAVE_SPEED / motor["gain"], speeds[-1][0])
+        cruise = self.cruise = Cruise(25.0, max(motor["zero"], 5.0), self.motion)
         t0 = self._t
         for sign in (1, -1):
-            yield from self._hold(20, 0, 0.3)            # let the wheels turn before the car starts
+            yield from self._hold(WEAVE[0][0], 0, 0.3)       # let the wheels turn before the car starts
             for wheel, seconds in WEAVE:
-                yield from self._hold(wheel, sign * power, seconds)
+                end = self._t + seconds
+                while self._t < end - 1e-6:
+                    yield wheel, sign * cruise.power(WEAVE_SPEED)
             yield from self._hold(50, 0, 0.7)
             self.percent += 10
-        self.result = {**motor, **self._fit_steering(t0, motor)}
+        self.result = {**motor, **self._fit_steering(t0)}
 
     # -- the sums ------------------------------------------------------------------
     def _speed(self, t0, t1):
@@ -116,58 +123,69 @@ class AutoTuner:
             raise TuneError("More power did not make the car faster. Did it hit something?")
         return {"gain": float(gain), "zero": float(np.clip(-shift / gain, 0, s[0, 0]))}
 
-    def _fit_steering(self, t0, motor):
-        """wheel angle = full * (wheel % - 50 - trim) / 50, seen `delay` seconds after the command."""
+    def _fit_steering(self, t0):
+        """wheelbase * turn = speed * tan(wheel angle); the angle follows the command `delay` seconds later."""
         r = np.array([x for x in self.rows if x[0] > t0])
-        t, wheel, power = np.array(self.sent).T
+        t, wheel, _ = np.array(self.sent).T
         area = np.r_[0, np.cumsum(wheel[:-1] * np.diff(t))]                       # integral of the wheel command
-        forward = np.sign(power) * np.maximum(np.abs(power) - motor["zero"], 0) * motor["gain"]
-        way = np.r_[0, np.cumsum(forward[:-1] * np.diff(t))]                      # integral of the expected speed
-        all_rows = r[~np.isnan(r[:, 3])]
+        v = r[:, 2] / r[:, 1]
+        v = np.array([np.nanmedian(x) if np.isfinite(x).any() else np.nan for x in (v[max(0, i - 3):i + 4] for i in range(len(v)))])
+        turn = self.wheelbase * r[:, 3] / r[:, 1]
+        ok = np.isfinite(v) & np.isfinite(turn) & (np.abs(v) > 0.4)
+        if ok.sum() < 35:
+            raise TuneError(NO_FLOOR)
+        r, v, turn = r[ok], v[ok], turn[ok]
         best = None
         for delay in np.arange(0.0, 1.0, 0.01):
-            a, b = all_rows[:, 0] - all_rows[:, 1] - delay, all_rows[:, 0] - delay
-            drive = (np.interp(b, t, way) - np.interp(a, t, way)) / all_rows[:, 1]
-            on = np.abs(drive) > 0.5 * WEAVE_SPEED                                # only while the car should be driving
-            if on.sum() < 35:
-                continue
-            r, a, b = all_rows[on], a[on], b[on]
-            # The floor is noisy at single pictures; the expected speed of the measured motor is smoother.
-            angle = np.degrees(np.arctan(self.wheelbase * r[:, 3] / r[:, 1] / drive[on]))
+            a, b = r[:, 0] - r[:, 1] - delay, r[:, 0] - delay
             u = (np.interp(b, t, area) - np.interp(a, t, area)) / r[:, 1] - 50
-            w = np.ones(len(u))
-            for _ in range(4):                                                    # wrong pictures count little
-                k, shift = np.polyfit(u, angle, 1, w=w)
-                e = angle - k * u - shift
-                w = 1 / (1 + (e / 4) ** 2)
-            cost = np.minimum(np.abs(e), 15).mean()
+            k, shift, e = self._line(u, v, turn)
+            cost = np.minimum(np.abs(e), 1.0).mean()
             if best is None or cost < best[0]:
-                best = cost, delay, k, shift, abs(np.corrcoef(u, angle)[0, 1])
-        if best is None:
-            raise TuneError(NO_FLOOR)
-        _, delay, k, shift, fit = best
-        full = abs(k) * 50
-        if fit < 0.7 or not 5 < full < 60:
+                best = cost, delay, u, k, shift
+        _, delay, u, k, shift = best
+        fit = np.corrcoef((k * u + shift) * v, turn)[0, 1]
+        # do the wheels reach their stop before the end of the steering range?
+        small, lock = np.abs(u) < 25, np.abs(u) > 45
+        share = 1.0
+        if small.sum() > 25 and lock.sum() > 25:
+            k1, _, _ = self._line(u[small], v[small], turn[small])
+            k2, _, _ = self._line(u[lock], v[lock], turn[lock])
+            if k1 * k2 > 0 and k2 < 0.8 * k1 or k1 < 0 and k2 > 0.8 * k1:
+                share, k = max(k2 / k1, 0.3), k1
+        full = float(np.degrees(np.arctan(abs(k) * 50 * share)))
+        if fit < 0.6 or not 5 < full < 60:
             raise TuneError("The steering could not be measured clearly. Try again with more free floor.")
-        return {"delay": float(delay), "full_steer": float(full), "trim": float(-shift / k), "reversed": bool(k < 0)}
+        return {"delay": float(delay), "full_steer": full, "trim": float(-shift / k / share), "reversed": bool(k < 0),
+                "range": int(round(127 * share))}
+
+    @staticmethod
+    def _line(u, v, turn):
+        """turn = (k * u + shift) * v; wrong pictures count little."""
+        a, w = np.stack([u * v, v], 1), np.ones(len(u))
+        for _ in range(5):
+            (k, shift), *_ = np.linalg.lstsq(a * w[:, None], turn * w, rcond=None)
+            e = turn - a @ (k, shift)
+            w = 1 / np.sqrt(1 + (e / (1.5 * np.median(np.abs(e)) + 1e-6)) ** 2)
+        return k, shift, e
 
 
 def to_config(result, car):
-    """Measured car -> settings. Real driving speeds stay those that were tuned in the simulator."""
+    """Measured car -> settings. """
     d = ControlConfig()
     start = 0x80 + int(np.floor(result["zero"]))
     top = min(0xFF, 0x80 + int(np.ceil(result["zero"] + d.full_speed / result["gain"])))
     top = max(top, start + 2)
     full = result["gain"] * (top - 0x80 - result["zero"])
     trim = -result["trim"] if result["reversed"] else result["trim"]      # turning the steering around mirrors the offset too
-    percent = lambda p: round(float(np.clip(p * d.full_speed / full, 0, 100)), 1)
+    percent = lambda v: round(float(np.clip(100 * v / full, 0, 100)), 1)
     return {
         "car": {"throttle_start": start, "throttle_max": top, "manual_throttle_max": top,
-                "steer_reversed": car.steer_reversed != result["reversed"]},
+                "steer_reversed": car.steer_reversed != result["reversed"], "steer_range": result.get("range", 127), "cruise": True},
         "control": {"delay_s": round(result["delay"], 2), "full_speed": round(full, 1),
                     "full_steer_deg": round(result["full_steer"], 1), "steer_trim": round(float(np.clip(trim, -d.trim_max, d.trim_max)), 1),
-                    "speed_max": percent(d.speed_max), "speed_min": percent(d.speed_min),
-                    "look": 2.6},                             # the real delay is longer: aim nearer, or the car cuts the hairpins
+                    # slow enough for the hairpins of the pink boards, and aim near: this car needs 1/4 s to react
+                    "speed_max": percent(5.8), "speed_min": percent(3.7), "look": 2.0},
     }
 
 

@@ -31,7 +31,7 @@ class Borrowed(CarInterface):
         super().__init__()
         self._car = car
         if hasattr(car, "set_range"):
-            self.set_range = car.set_range
+            self.set_range, self.set_steer_range = car.set_range, car.set_steer_range
 
     def _transmit(self, cmd):
         self._car.send(cmd.wheel, cmd.speed, cmd.reverse)
@@ -128,6 +128,7 @@ class Session:
             return
         cc = load_car(self.config)
         self.car.set_range(cc.throttle_start, self.top or (cc.manual_throttle_max if manual else cc.throttle_max))
+        self.car.set_steer_range(cc.steer_range)
         self.car.set_steering(cc.steer_reversed)
 
     def drive(self, mode, seconds=60.0):

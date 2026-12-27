@@ -1,0 +1,50 @@
+"""Cruise control for the real car: the camera measures the speed, and the motor power is corrected all the time.
+
+The same power moves this car at 8 or at 27 cm/s (battery, floor), so a fixed power is either too weak or far too fast.
+Speeds: camera heights (3.8 cm) per second. Power: steps 0..127 added to the throttle byte 0x80.
+"""
+from collections import deque
+
+import numpy as np
+
+from .motion import FloorMotion
+
+
+class Cruise:
+    KP, KI = 1.2, 4.0             # power steps per (camera height/s) of error, and the same per second
+    TOP = 70                      # never more power than this
+    BLIND = 1.5                   # the floor is a blur: assume this many times the wanted speed
+
+    def __init__(self, fps=25.0, start=15.0, motion=None):
+        self.dt, self.start, self.motion = 1.0 / fps, float(start), motion or FloorMotion()
+        self.reset()
+
+    def reset(self):
+        self.motion.prev, self.motion.guess = None, np.zeros(3)
+        self.speed, self.base = 0.0, self.start               # measured speed; slowly learned power
+        self._seen, self._blind = deque(maxlen=5), 0
+
+    def see(self, frame):
+        """Measure the speed in a new picture. -> (forward, turn) of this picture, NaN if unknown."""
+        return self.note(self.motion.update(frame) or (np.nan, np.nan))
+
+    def note(self, m):
+        if np.isfinite(m[0]):
+            self._seen.append(abs(m[0]) / self.dt)
+            self._blind = 0
+            self.speed = float(np.median(self._seen))
+        else:
+            self._blind += 1
+        return m
+
+    def power(self, target):
+        """Motor power for the wanted speed, from what the last pictures showed."""
+        if target <= 0:
+            self.base = min(self.base, self.start)
+            return 0.0
+        v = self.speed
+        if self._blind > 2:
+            v = max(v, self.BLIND * target)
+        error = float(np.clip(target - v, -3.0, 3.0))
+        self.base = float(np.clip(self.base + self.KI * error * self.dt, 0.5 * self.start, self.TOP))
+        return float(np.clip(self.base + self.KP * error, 0, self.TOP))

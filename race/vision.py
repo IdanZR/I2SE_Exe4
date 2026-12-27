@@ -39,6 +39,7 @@ class LaneDetector:
         self._votes = 0.0
         self.color = None                # color of the road (BGR), remembered while driving
         self.tinted = False              # a board with a color of its own (pink)
+        self.off_road = 0.0
         self.half_road = None            # learned distance from the center line to the road edge
         self.dashes = np.empty((0, 2))   # dashes of the last line, on the floor (used by race.calibrate)
         self.prev = None                 # where the line is expected, on the floor
@@ -100,6 +101,7 @@ class LaneDetector:
             m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((1, 7), np.uint8)) > 0
         out, barrier = np.zeros((h, w), np.uint8), np.zeros((h, w), np.uint8)
         out[top:] = m
+        self.off_road = 0.0                                   # how much of the ground right in front of the car is not road
         # not road: paint, and on the dark mat also anything bright and colorful (grass, sand, yellow blocks, curbs)
         barrier[top:] = m
         if self.dark_road:
@@ -114,6 +116,7 @@ class LaneDetector:
             floor = cv2.morphologyEx(floor.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
             floor = np.maximum.accumulate(floor[::-1], axis=0)[::-1]                    # behind the floor there is no road either
             barrier[top:][floor > 0] = 1
+            self.off_road = floor[-len(floor) // 4:, w // 4:-w // 4].mean()
         return out, barrier
 
     # -- step 2: blobs -> dashes ------------------------------
@@ -324,6 +327,8 @@ class LaneDetector:
         h = int(round(H * w / W))
         small = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA)
         mask, barrier = self.paint_mask(small)
+        if self.off_road > 0.6:                               # the car has left the board: nothing here is a line
+            return LaneResult(False, frame_size=(W, H))
         dashes = self.find_marks(mask, barrier)
         pts, source = self.chain(dashes, barrier), "dashes"
         edge = self.road_edge(barrier)

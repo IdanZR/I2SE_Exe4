@@ -60,7 +60,7 @@ def test_saved_values_are_used_only_for_the_real_car(tmp_path):
     path = autotune.save(autotune.to_config(result, CarConfig()), base)
     assert autotune.real_car_config(base) == path
     car, ctl = load_car(path), load_control(path)
-    assert (car.port, ctl.brake_look, ctl.look) == (7, 7.5, 2.6)            # the rest still comes from config.yaml
+    assert (car.port, ctl.brake_look, ctl.look) == (7, 7.5, 2.0)            # the rest still comes from config.yaml
     assert car.throttle_start == 0x80 + 12 and car.throttle_max == 0x80 + 83 and car.steer_reversed
     assert ctl.steer_trim == -3.0                      # reversed steering mirrors the offset
     assert ctl.delay_s == 0.21 and ctl.full_speed == pytest.approx(21, abs=0.5)
@@ -81,6 +81,9 @@ def test_the_person_can_end_it_at_any_time(tmp_path, why):
         def set_range(self, *new):
             old, self.range = self.range, new
             return old
+
+        def set_steer_range(self, steps):
+            return 64
     car, man, noise = Car(), ManualControl(timeout_s=0.3), np.random.default_rng(0)
     d = LiveDriver(lambda: (noise.integers(0, 255, (120, 160, 3), np.uint8), 0.0), car, fps=25, size=(160, 120),
                    out_root=str(tmp_path), safety=SafetyConfig(max_run_s=0), manual=man).start()

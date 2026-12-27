@@ -26,6 +26,7 @@ class Controller:
         self.path = None
         self.trim = self.cfg.steer_trim                              # wheel offset that drives straight; learned while driving
         self.lost_s = 0.0
+        self.measured = None                                         # speed seen by the camera (race/cruise.py), if there is one
         delay = max(1, int(round(self.cfg.delay_s / self.dt)))
         self._sent = deque([(50.0, 0.0)] * delay, maxlen=delay)      # commands the camera image does not show yet
 
@@ -33,7 +34,7 @@ class Controller:
         """Floor points as seen after driving `commands` (one frame each)."""
         c = self.cfg
         for wheel, speed in commands:
-            ds = speed / 100 * c.full_speed * self.dt
+            ds = (speed / 100 * c.full_speed if self.measured is None else self.measured) * self.dt
             turn = ds * np.tan((wheel - 50 - self.trim) / 50 * np.radians(c.full_steer_deg)) / c.wheelbase    # + = right
             p = path + [0, c.camera_ahead]                                                      # from the rear axle
             s, k = np.sin(turn), np.cos(turn)

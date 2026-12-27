@@ -47,6 +47,13 @@ class UdpCar(CarInterface):
         self.kw.update(throttle_start=int(start), throttle_max=int(top))
         return old
 
+    def set_steer_range(self, steps):
+        """Wheel 0 / 100 % = 0x80 -+ steps. -> the old number."""
+        old, back = abs(self.kw["steer_max"] - CENTER), self.kw["steer_min"] > self.kw["steer_max"]
+        self.kw.update(steer_min=CENTER - int(steps), steer_max=CENTER + int(steps))
+        self.set_steering(back)
+        return old
+
     def set_steering(self, reversed_):
         low, high = sorted((self.kw["steer_min"], self.kw["steer_max"]))
         self.kw.update(steer_min=high if reversed_ else low, steer_max=low if reversed_ else high)
