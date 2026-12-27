@@ -84,7 +84,7 @@ More: `python -m race.benchmark` (all tracks and conditions), `python -m race.tu
 | [06 Demo and results](docs/06-demo-results.md) | checklist, result tables, conclusion |
 | [08 Faster laps](docs/08-faster-laps.md) | how the lap went from 28 s to 20 s |
 
-## Team / demo overview
+## Demo
 
 Demo flow: (1) show the overlay on real FPV footage, (2) show the sim lap, (3) live race: open the web page on a phone,
-choose **Real car**, press **Drive by itself**, the car runs for 60 s, the files are saved. Team members: _to fill in_.
+choose **Real car**, press **Drive by itself**, the car runs for 60 s, the files are saved.

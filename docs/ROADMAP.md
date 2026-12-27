@@ -14,5 +14,4 @@ on the pink board; results and conclusion are in [06-demo-results.md](06-demo-re
 
 Still open:
 1. The class demo.
-2. The team names in the README.
-3. If there is time: the other boards with the final version, and less delay (a try is on the branch `latency`, not on GitHub).
+2. If there is time: the other boards with the final version, and less delay (a try is on the branch `latency`, not on GitHub).
