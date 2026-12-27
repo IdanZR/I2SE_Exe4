@@ -1,0 +1,18 @@
+# Written by Auto tune (web page, Manual). Used only for the real car. Delete this file to go back to config.yaml.
+base: config.yaml
+car:
+  throttle_start: 141
+  throttle_max: 193
+  manual_throttle_max: 193
+  steer_reversed: false
+  steer_range: 127
+  cruise: true
+control:
+  delay_s: 0.25
+  full_speed: 21.1
+  full_steer_deg: 20.3
+  steer_trim: -2.4
+  speed_max: 19.9
+  speed_min: 17.1
+  look: 2.8
+  steer_rate: 300.0
