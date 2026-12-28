@@ -8,10 +8,18 @@ and outputs two numbers every frame: **Wheel** and **Speed**. No human in the lo
 
 ## Final run: from above and through the car's camera
 
-[![One lap, twice the real speed. Click for the whole video](docs/media/final_lap.gif)](docs/media/final_run_side_by_side.mp4)
+[![One lap, twice the real speed. Click for the whole run](docs/media/final_lap.gif)](docs/09-final-run.md)
 
-One lap at twice the real speed. **[Watch the whole run (78 s)](docs/media/final_run_side_by_side.mp4)**: on the left our phone, on the right what the
-car sees, with the detected line, Wheel and Speed.
+One lap at twice the real speed: on the left our phone, on the right what the car sees, with the detected line, Wheel and Speed.
+
+**[Watch the whole run (78 s) and see the numbers of every lap](docs/09-final-run.md)**
+
+| | Lap 1 | Lap 2 | Lap 3 | Lap 4 (video ends 4 cm before the finish) |
+|---|---|---|---|---|
+| Lap time | 19.5 s | 19.6 s | 19.6 s | 18.8 s so far |
+| Average speed | 15.7 cm/s | 15.6 cm/s | 15.6 cm/s | 16.0 cm/s |
+| Usual distance from the line | 2.0 cm | 1.3 cm | 1.3 cm | 1.8 cm |
+| Left the lane | 0 | 0 | 0 | 0 |
 
 Simulator:
 
@@ -92,6 +100,7 @@ More: `python -m race.benchmark` (all tracks and conditions), `python -m race.tu
 | [05 Car interface](docs/05-car-interface.md), [07 Real car](docs/07-real-car.md) | the car's protocol, setup and measuring |
 | [06 Demo and results](docs/06-demo-results.md) | checklist, result tables, conclusion |
 | [08 Faster laps](docs/08-faster-laps.md) | how the lap went from 28 s to 20 s |
+| [09 Final run](docs/09-final-run.md) | the whole video and the numbers of every lap |
 
 ## Demo
 

@@ -41,7 +41,7 @@ Pink board "He", one lap = 3.06 m, classroom light. Lap times and distances were
 
 Every run has its `original.mp4`, `overlay.mp4` and `log.csv` on our laptop. They are too big for this repository.
 
-**Video of the final run:** [from above and through the car's camera, side by side](media/final_run_side_by_side.mp4) (78 s).
+**The final run:** [whole video, from above and through the car's camera, and the numbers of every lap](09-final-run.md).
 
 ![One lap, twice the real speed](media/final_lap.gif)
 
