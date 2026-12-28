@@ -11,19 +11,18 @@ Sharper version to download: [final_run_side_by_side.mp4](media/final_run_side_b
 
 ## Every lap
 
-| | Lap 1 | Lap 2 | Lap 3 | Lap 4 (not finished) |
+| | Lap 1 | Lap 2 | Lap 3 | Lap 4 |
 |---|---|---|---|---|
-| **Lap time** | **19.5 s** | **19.6 s** | **19.6 s** | 18.8 s until the video ends |
-| Distance | 3.06 m | 3.06 m | 3.06 m | 3.02 m, 4 cm before the finish |
-| Average speed | 15.7 cm/s | 15.6 cm/s | 15.6 cm/s | 16.0 cm/s |
+| **Lap time** | **19.5 s** | **19.6 s** | **19.6 s** | **18.9 s** |
+| Distance | 3.06 m | 3.06 m | 3.06 m | 3.06 m |
+| Average speed | 15.7 cm/s | 15.6 cm/s | 15.6 cm/s | 16.2 cm/s |
 | Left the lane | 0 | 0 | 0 | 0 |
 | Usual distance from the line (median) | 2.0 cm | 1.3 cm | 1.3 cm | 1.8 cm |
 | `Speed`, average | 20 % | 20 % | 20 % | 20 % |
 | `Wheel`, average (50 = straight) | 61 % | 61 % | 60 % | 61 % |
 | Time with the wheel fully right (95 % or more) | 15 % | 11 % | 8 % | 10 % |
 
-**Average of the 3 finished laps: 19.6 s.** The difference between the fastest and the slowest is 0.1 s. After 60 s the car had finished 3 laps
-(needed: 1).
+**4 laps finished, 19.4 s on average.** The fastest was lap 4 with 18.9 s. After 60 s the car had finished 3 laps (needed: 1).
 
 ## Where the time goes
 
@@ -34,12 +33,13 @@ Every lap cut into 4 parts of 77 cm, starting where the car stood at the start (
 | 1 | 4.0 s | 3.7 s | 3.7 s | 4.3 s |
 | 2 | 5.2 s | 4.8 s | 5.1 s | 5.1 s |
 | 3 | 4.8 s | 5.1 s | 4.8 s | 4.7 s |
-| 4 | 5.5 s | 6.0 s | 6.0 s | 4.8 s, not finished |
+| 4 | 5.5 s | 6.0 s | 6.0 s | 4.8 s |
 
-Part 1 is the fastest in every lap, and part 4 the slowest in every finished lap.
+Part 1 is the fastest in every lap, and part 4 the slowest in laps 1-3. Lap 4 was faster because of its last part.
 
 ## How it was measured
 
 - Lap times, distance and place: from the video filmed from above, about 7 positions per second. Single positions can be wrong by some
   centimetres, so we give the median and not the largest distance. The times of the parts are good to about 0.3 s.
+- Lap 4 ends together with the video: its finish is taken from the last positions, less than 1 cm before the line.
 - `Wheel` and `Speed`: from the car's own `log.csv`, about 25 rows per second.

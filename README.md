@@ -14,10 +14,10 @@ One lap at twice the real speed: on the left our phone, on the right what the ca
 
 **[Watch the whole run (78 s) and see the numbers of every lap](docs/09-final-run.md)**
 
-| | Lap 1 | Lap 2 | Lap 3 | Lap 4 (video ends 4 cm before the finish) |
+| | Lap 1 | Lap 2 | Lap 3 | Lap 4 |
 |---|---|---|---|---|
-| Lap time | 19.5 s | 19.6 s | 19.6 s | 18.8 s so far |
-| Average speed | 15.7 cm/s | 15.6 cm/s | 15.6 cm/s | 16.0 cm/s |
+| Lap time | 19.5 s | 19.6 s | 19.6 s | 18.9 s |
+| Average speed | 15.7 cm/s | 15.6 cm/s | 15.6 cm/s | 16.2 cm/s |
 | Usual distance from the line | 2.0 cm | 1.3 cm | 1.3 cm | 1.8 cm |
 | Left the lane | 0 | 0 | 0 | 0 |
 
@@ -27,7 +27,7 @@ Simulator:
 
 | Result so far | |
 |---|---|
-| **Real car**, pink board, 27 Dec 2026 | 3 laps in under 60 s, 19.5-19.6 s per lap, 4 laps in 78 s without a stop |
+| **Real car**, pink board, 27 Dec 2026 | 3 laps in under 60 s, 18.9-19.6 s per lap, 4 laps in 78 s without a stop |
 | Laps in 60 s, simulator | 2 on the mat (22 s per lap), 4 on the white board (14 s per lap), no lane departures |
 | Harder conditions, simulator | 39 of 40 new runs stayed in the lane; very dark shadows are not solved |
 | Class videos | center line found in 94-100 % of the frames |

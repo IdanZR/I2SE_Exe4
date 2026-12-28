@@ -35,7 +35,7 @@ Pink board "He", one lap = 3.06 m, classroom light. Lap times and distances were
 | 17:22, 113 s | `good-27dec`, after auto tune | 4 | 27-31 | 0 | 1.7 cm |
 | 18:18, 120 s | `fast-27dec` | 6 | 19-21 | 0 | 1.7 cm |
 | 18:21, 104 s | `fast-27dec`, after auto tune | 5 | 19-22 | 1 (came back by itself) | 1.7 cm |
-| **19:54, 78 s** | **`final-27dec`** | **4 (the last one just about)** | **19.5, 19.6, 19.6** | **0** | **1.6 cm** |
+| **19:54, 78 s** | **`final-27dec`** | **4** | **19.5, 19.6, 19.6, 18.9** | **0** | **1.6 cm** |
 
 **In one minute: 3 laps.** Required was one lap in under 60 s.
 
